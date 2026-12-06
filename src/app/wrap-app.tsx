@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Landing } from "@/components/landing/landing";
 import { ForecastLoader } from "@/components/landing/forecast-loader";
 import { Hub } from "@/components/hub/hub";
+import { GuideIntro } from "@/components/onboarding/guide-intro";
+import { useGuide } from "@/components/onboarding/guide-store";
 import { Toaster } from "@/components/ui";
 import { DEFAULT_PALETTE, paletteById, withHeat } from "@/engine/palettes";
 import { useHeatId } from "@/lib/studio/heat";
@@ -16,8 +18,9 @@ import type { RunResult } from "@/game/types";
 const StoryPlayer = dynamic(() => import("@/components/story/story-player").then((m) => m.StoryPlayer), { ssr: false });
 const Studio = dynamic(() => import("@/components/studio/studio").then((m) => m.Studio), { ssr: false });
 const GameLauncher = dynamic(() => import("@/components/game/game-launcher").then((m) => m.GameLauncher), { ssr: false });
+const AiWrap = dynamic(() => import("@/components/ai-wrap/ai-wrap").then((m) => m.AiWrap), { ssr: false });
 
-type Mode = "hub" | "story" | "game" | "studio";
+type Mode = "hub" | "story" | "game" | "studio" | "ai";
 export type YearSelection = number | "all";
 
 const PALETTE_KEY = "wrap:palette";
@@ -33,6 +36,10 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const requestId = useRef(0);
   const booted = useRef(false);
+
+  const login = data?.payload.user.login ?? null;
+  const guide = useGuide(login);
+  const completeStep = guide.complete;
 
   const heatId = useHeatId();
   const palette = useMemo(() => withHeat(paletteById(paletteId), heatId), [paletteId, heatId]);
@@ -98,16 +105,46 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
     window.history.replaceState(null, "", url);
   }, []);
 
-  const openStudio = useCallback((cardId?: string) => {
-    setStudioCard(cardId ?? null);
-    setMode("studio");
+  const openStudio = useCallback(
+    (cardId?: string) => {
+      completeStep("studio");
+      setStudioCard(cardId ?? null);
+      setMode("studio");
+    },
+    [completeStep],
+  );
+
+  /** Every way into a mode goes through here so the guide can tick it off. */
+  const pick = useCallback(
+    (next: Exclude<Mode, "hub">) => {
+      if (next === "studio") {
+        openStudio();
+        return;
+      }
+      if (next === "story" || next === "game") completeStep(next);
+      // The game needs a single year; fall back to the latest one from "All time".
+      if (next === "game") setYearIndex((current) => (current === "all" ? 0 : current));
+      setMode(next);
+    },
+    [completeStep, openStudio],
+  );
+
+  const backToHub = useCallback(() => {
+    setMode("hub");
+    window.scrollTo(0, 0);
   }, []);
 
   let screen: React.ReactNode;
   if (pendingLogin) {
     screen = <ForecastLoader login={pendingLogin} />;
+  } else if (mode === "ai") {
+    screen = <AiWrap palette={palette} login={login} displayName={data ? data.payload.user.name?.trim() || data.payload.user.login : null} onExit={backToHub} />;
   } else if (!data) {
-    screen = <Landing initialUsername={initialUsername} loading={false} error={error} onSubmit={(value) => void load(value)} />;
+    screen = (
+      <Landing initialUsername={initialUsername} loading={false} error={error} onSubmit={(value) => void load(value)} onOpenAi={() => setMode("ai")} />
+    );
+  } else if (mode === "hub" && !guide.state.seen && !guide.state.hidden) {
+    screen = <GuideIntro name={data.payload.user.name?.trim() || data.payload.user.login} guide={guide} onStart={pick} onSkip={guide.skip} />;
   } else if (mode === "story") {
     screen = (
       <StoryPlayer
@@ -116,7 +153,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
         palette={palette}
         onPaletteChange={changePalette}
         runResult={runResult}
-        onExit={() => setMode("hub")}
+        onExit={backToHub}
         onOpenStudio={openStudio}
       />
     );
@@ -130,7 +167,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
           setRunResult(result);
           setMode("story");
         }}
-        onExit={() => setMode("hub")}
+        onExit={backToHub}
       />
     );
   } else if (mode === "studio") {
@@ -142,7 +179,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
         palette={palette}
         onPaletteChange={changePalette}
         initialCardId={studioCard}
-        onExit={() => setMode("hub")}
+        onExit={backToHub}
       />
     );
   } else {
@@ -153,7 +190,8 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
         onYearChange={setYearIndex}
         palette={palette}
         onPaletteChange={changePalette}
-        onPick={(next) => (next === "studio" ? openStudio() : setMode(next))}
+        onPick={pick}
+        guide={guide}
         onReset={reset}
       />
     );

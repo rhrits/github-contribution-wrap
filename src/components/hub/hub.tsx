@@ -1,16 +1,20 @@
 "use client";
 
-import { ArrowRight, Clapperboard, Gamepad2, RotateCcw, WandSparkles } from "lucide-react";
+import { ArrowRight, Check, Clapperboard, Gamepad2, RotateCcw, Sparkles, WandSparkles } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Mascot, type MascotId, type MascotPose } from "@/components/brand/mascot";
+import { Credit } from "@/components/brand/credit";
 import { Wordmark } from "@/components/brand/wordmark";
+import { GuideCoach } from "@/components/onboarding/guide-coach";
+import { GUIDE_ORDER, type Guide, type GuideStep } from "@/components/onboarding/guide-store";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/hint";
 import { Segmented } from "@/components/ui/segmented";
 import { StickerTag } from "@/components/ui/sticker-tag";
 import { Swatch } from "@/components/ui/swatch";
 import { HeatPicker, heatName } from "@/components/ui/heat-picker";
+import { useTilt } from "@/components/ui/use-tilt";
 import { PALETTES, type Palette } from "@/engine/palettes";
 import { avatarProxyUrl } from "@/lib/github/avatar";
 import { compactNumber, formatDay } from "@/lib/wrap/stats";
@@ -18,6 +22,7 @@ import type { AllTimeStats, WrapData, YearStats } from "@/lib/wrap/types";
 import styles from "./hub.module.css";
 
 const HubDownloads = dynamic(() => import("./hub-downloads").then((m) => m.HubDownloads), { ssr: false });
+const PlatformsSection = dynamic(() => import("@/components/platforms/platforms-section").then((m) => m.PlatformsSection), { ssr: false });
 
 /** Eases a number up from zero whenever the target changes. */
 function useCountUp(target: number, ms = 900) {
@@ -37,7 +42,7 @@ function useCountUp(target: number, ms = 900) {
   return value;
 }
 
-type HubMode = "story" | "game" | "studio";
+type HubMode = "story" | "game" | "studio" | "ai";
 
 type HubProps = {
   data: WrapData;
@@ -46,6 +51,7 @@ type HubProps = {
   palette: Palette;
   onPaletteChange: (id: string) => void;
   onPick: (mode: HubMode) => void;
+  guide: Guide;
   onReset: () => void;
 };
 
@@ -126,7 +132,7 @@ function allTimeSummary(all: AllTimeStats, years: YearStats[]): Summary {
 }
 
 /** The almanac page for a loaded profile: identity, season picker, forecast summary and the three modes. */
-export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, onPick, onReset }: HubProps) {
+export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, onPick, guide, onReset }: HubProps) {
   const { user } = data.payload;
   const isAll = yearIndex === "all";
   const stats = isAll ? null : data.years[yearIndex] ?? data.years[0] ?? null;
@@ -136,6 +142,8 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
   const pose: MascotPose = summary.total === 0 ? "sleepy" : summary.total > 500 ? "cheer" : "happy";
 
   const shownTotal = useCountUp(summary.total);
+  const tilt = useTilt<HTMLDivElement>(3);
+  const stepOf = (mode: GuideStep) => ({ step: GUIDE_ORDER.indexOf(mode) + 1, done: guide.state.done.includes(mode) });
 
   const yearOptions = [
     ...data.years.map((year, index) => ({ value: index as number | "all", label: String(year.year) })),
@@ -146,88 +154,93 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
     <div className={styles.hub}>
       <header className={["page-width", styles.bar].join(" ")}>
         <Wordmark size={26} />
-        <Button variant="ghost" size="sm" icon={<RotateCcw size={16} aria-hidden="true" />} onClick={onReset}>
+        <Credit className={styles.barCredit} />
+        <Button variant="ghost" size="sm" className={styles.barReset} icon={<RotateCcw size={16} aria-hidden="true" />} onClick={onReset}>
           Try another username
         </Button>
       </header>
 
       <main className={["page-width", styles.spread].join(" ")}>
         <section className={styles.left} aria-labelledby="hub-name">
-          <p className={["t-label", styles.entry].join(" ")}>Almanac entry · Commit Isle</p>
-          <div className={styles.identity}>
-            <div className={styles.polaroid}>
-              <span className={["tape", styles.polaroidTape].join(" ")} aria-hidden="true" />
-              {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxied avatar, sized by CSS */}
-              <img
-                src={avatarProxyUrl(user.avatarUrl, 192)}
-                alt={`${user.login}'s avatar`}
-                width={96}
-                height={96}
-                className={styles.avatar}
-                decoding="async"
+          <div className={styles.identityBlock}>
+            <p className={["t-label", styles.entry].join(" ")}>Almanac entry · Commit Isle</p>
+            <div className={styles.identity}>
+              <div className={styles.polaroid}>
+                <span className={["tape", styles.polaroidTape].join(" ")} aria-hidden="true" />
+                {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxied avatar, sized by CSS */}
+                <img
+                  src={avatarProxyUrl(user.avatarUrl, 192)}
+                  alt={`${user.login}'s avatar`}
+                  width={96}
+                  height={96}
+                  className={styles.avatar}
+                  decoding="async"
+                />
+              </div>
+              <div className={styles.who}>
+                <h1 id="hub-name" className={["t-display", styles.name].join(" ")}>
+                  {displayName}
+                </h1>
+                <p className={styles.handle}>
+                  <a href={user.htmlUrl} target="_blank" rel="noopener noreferrer">
+                    @{user.login}
+                  </a>
+                </p>
+                {joined || user.location ? (
+                  <p className={styles.meta}>
+                    {joined ? <span>On GitHub since {joined}</span> : null}
+                    {user.location ? <span>{user.location}</span> : null}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          <div className={styles.controls}>
+            <div className={styles.control}>
+              <span className="t-label">Season</span>
+              <Segmented
+                label="Choose a year"
+                options={yearOptions}
+                value={yearIndex}
+                onChange={onYearChange}
+                scroll
               />
             </div>
-            <div className={styles.who}>
-              <h1 id="hub-name" className={["t-display", styles.name].join(" ")}>
-                {displayName}
-              </h1>
-              <p className={styles.handle}>
-                <a href={user.htmlUrl} target="_blank" rel="noopener noreferrer">
-                  @{user.login}
-                </a>
-              </p>
-              {joined || user.location ? (
-                <p className={styles.meta}>
-                  {joined ? <span>On GitHub since {joined}</span> : null}
-                  {user.location ? <span>{user.location}</span> : null}
-                </p>
+
+            <div className={styles.control}>
+              <span className="t-label">
+                Ink set · <span className={styles.paletteName}>{palette.name}</span>
+              </span>
+              <div className={styles.swatches} role="group" aria-label="Palette">
+                {PALETTES.map((option) => (
+                  <Swatch key={option.id} palette={option} selected={option.id === palette.id} onSelect={onPaletteChange} size={36} />
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.control}>
+              <span className="t-label">
+                Heatmap colour · <span className={styles.paletteName}>{heatName(palette)}</span>
+              </span>
+              <HeatPicker palette={palette} />
+            </div>
+
+            <div className={styles.stickers}>
+              {stats?.stickers.slice(0, 3).map((sticker, index) => (
+                <StickerTag key={sticker.id} tone={(["pink", "sun", "blue"] as const)[index]} rotate={[-5, 3, -2][index]} size="sm">
+                  {sticker.label}
+                </StickerTag>
+              ))}
+              {stats && stats.stickers.length > 3 ? (
+                <span className={styles.moreStickers}>+{stats.stickers.length - 3} stickers in the studio</span>
               ) : null}
             </div>
-          </div>
-
-          <div className={styles.control}>
-            <span className="t-label">Season</span>
-            <Segmented
-              label="Choose a year"
-              options={yearOptions}
-              value={yearIndex}
-              onChange={onYearChange}
-              scroll
-            />
-          </div>
-
-          <div className={styles.control}>
-            <span className="t-label">
-              Ink set · <span className={styles.paletteName}>{palette.name}</span>
-            </span>
-            <div className={styles.swatches} role="group" aria-label="Palette">
-              {PALETTES.map((option) => (
-                <Swatch key={option.id} palette={option} selected={option.id === palette.id} onSelect={onPaletteChange} size={36} />
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.control}>
-            <span className="t-label">
-              Heatmap colour · <span className={styles.paletteName}>{heatName(palette)}</span>
-            </span>
-            <HeatPicker palette={palette} />
-          </div>
-
-          <div className={styles.stickers}>
-            {stats?.stickers.slice(0, 3).map((sticker, index) => (
-              <StickerTag key={sticker.id} tone={(["pink", "sun", "blue"] as const)[index]} rotate={[-5, 3, -2][index]} size="sm">
-                {sticker.label}
-              </StickerTag>
-            ))}
-            {stats && stats.stickers.length > 3 ? (
-              <span className={styles.moreStickers}>+{stats.stickers.length - 3} stickers in the studio</span>
-            ) : null}
           </div>
         </section>
 
         <section className={styles.right} aria-labelledby="hub-forecast">
-          <div className={styles.lantern}>
+          <div className={styles.lantern} {...tilt}>
             <div className={["fire-glow", styles.fire].join(" ")} aria-hidden="true" />
             <div className={["glass", styles.pane].join(" ")}>
               <div className={styles.paneHead}>
@@ -254,6 +267,10 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
             </div>
           </div>
 
+          <div className={styles.guideSlot}>
+            <GuideCoach guide={guide} onStart={onPick} />
+          </div>
+
           <HubDownloads data={data} yearIndex={yearIndex} palette={palette} />
 
           <dl className={styles.facts}>
@@ -273,38 +290,61 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
             ))}
           </dl>
         </section>
+
+        <section className={styles.modes} aria-label="What to open">
+          <ModeCard
+            tone="story"
+            {...stepOf("story")}
+            title="Watch the forecast"
+            body="Your year as a swipeable weather story, about a minute long."
+            icon={<Clapperboard size={22} aria-hidden="true" />}
+            mascot="ember"
+            onClick={() => onPick("story")}
+          />
+          <ModeCard
+            tone="studio"
+            {...stepOf("studio")}
+            title="Open the studio"
+            body="Cards, stickers and palettes. Export PNG or MP4 for Stories, posts, X and LinkedIn."
+            icon={<WandSparkles size={22} aria-hidden="true" />}
+            mascot="sprout"
+            onClick={() => onPick("studio")}
+          />
+          <ModeCard
+            tone="game"
+            {...stepOf("game")}
+            title="Chase the storm"
+            body={isAll ? "Pick a single year to play its storm." : `Git GTA: drive a city paved with your ${stats?.year ?? "year"}, collect each month and visit top open-source repos.`}
+            icon={<Gamepad2 size={22} aria-hidden="true" />}
+            mascot="pip"
+            disabled={isAll}
+            onClick={() => onPick("game")}
+          />
+          <ModeCard
+            tone="ai"
+            title="Your AI year"
+            body="A few quick questions about how you worked with AI this year, turned into a story to share."
+            icon={<Sparkles size={22} aria-hidden="true" />}
+            mascot="mote"
+            onClick={() => onPick("ai")}
+          />
+        </section>
       </main>
 
-      <section className={["page-width", styles.modes].join(" ")} aria-label="What to open">
-        <ModeCard
-          tone="story"
-          title="Watch the forecast"
-          body="Your year as a swipeable weather story, about a minute long."
-          icon={<Clapperboard size={22} aria-hidden="true" />}
-          mascot="ember"
-          onClick={() => onPick("story")}
-        />
-        <ModeCard
-          tone="game"
-          title="Chase the storm"
-          body={isAll ? "Pick a single year to play its storm." : `Run through ${stats?.year ?? "the year"} and catch every ember. Music included.`}
-          icon={<Gamepad2 size={22} aria-hidden="true" />}
-          mascot="pip"
-          disabled={isAll}
-          onClick={() => onPick("game")}
-        />
-        <ModeCard
-          tone="studio"
-          title="Open the studio"
-          body="Cards, stickers and palettes. Export PNG or MP4 for Stories, posts, X and LinkedIn."
-          icon={<WandSparkles size={22} aria-hidden="true" />}
-          mascot="sprout"
-          onClick={() => onPick("studio")}
-        />
-      </section>
+      <div className={["page-width", styles.platforms].join(" ")}>
+        <PlatformsSection data={data} palette={palette} />
+      </div>
 
       <footer className={["page-width", styles.foot].join(" ")}>
         <Hint>Read from the public calendar on {formatDay(data.payload.fetchedAt.slice(0, 10), { month: "long", day: "numeric", year: "numeric" })}.</Hint>
+        <div className={styles.footLinks}>
+          {guide.state.hidden ? (
+            <button type="button" className={styles.footLink} onClick={guide.show}>
+              Show the guide
+            </button>
+          ) : null}
+          <Credit />
+        </div>
       </footer>
     </div>
   );
@@ -316,22 +356,37 @@ function ModeCard({
   body,
   icon,
   mascot,
+  step,
+  done = false,
   disabled = false,
   onClick,
 }: {
-  tone: "story" | "game" | "studio";
+  tone: "story" | "game" | "studio" | "ai";
   title: string;
   body: string;
   icon: ReactNode;
   mascot: MascotId;
+  /** Position in the guide (1-3), when this mode is part of it. */
+  step?: number;
+  done?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
+  const tilt = useTilt<HTMLButtonElement>(6);
   return (
-    <button type="button" className={[styles.mode, styles[tone]].join(" ")} onClick={onClick} disabled={disabled}>
+    <button type="button" className={[styles.mode, styles[tone]].join(" ")} onClick={onClick} disabled={disabled} {...tilt}>
       <span className={["tape", styles.modeTape].join(" ")} aria-hidden="true" />
       <span className={styles.modeIcon}>{icon}</span>
       <span className={styles.modeText}>
+        {step ? (
+          <span className={[styles.modeStep, done ? styles.modeStepDone : ""].join(" ")}>
+            {done ? <Check size={12} strokeWidth={3.5} aria-hidden="true" /> : null}
+            Step {step}
+            {done ? " · done" : ""}
+          </span>
+        ) : (
+          <span className={styles.modeStep}>New</span>
+        )}
         <span className={["t-display", styles.modeTitle].join(" ")}>{title}</span>
         <span className={styles.modeBody}>{body}</span>
       </span>

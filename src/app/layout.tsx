@@ -6,12 +6,15 @@ import {
   AUTHOR,
   GEO,
   KEYWORDS,
+  OG_ALT,
+  OG_SIZE,
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_TITLE,
   SITE_URL,
   THEME_COLORS,
   jsonLd,
+  ogImagePath,
 } from "@/lib/seo";
 
 export const viewport: Viewport = {
@@ -50,21 +53,14 @@ export const metadata: Metadata = {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     countryName: GEO.country,
-    images: [
-      {
-        url: "/og.png",
-        width: 1200,
-        height: 630,
-        alt: "WRAP. The Commit Almanac: a riso-printed forecast of Commit Isle with a kiln fire and four mascots",
-      },
-    ],
+    images: [{ url: ogImagePath(), ...OG_SIZE, type: "image/png", alt: OG_ALT }],
   },
   twitter: {
     card: "summary_large_image",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     creator: `@${AUTHOR.handle}`,
-    images: ["/og.png"],
+    images: [{ url: ogImagePath(), ...OG_SIZE, alt: OG_ALT }],
   },
   robots: {
     index: true,

@@ -18,3 +18,4 @@ export type { StickerTone } from "./sticker-tag";
 export { PaperPanel, GlassPanel } from "./panels";
 export { Swatch } from "./swatch";
 export { HeatPicker, heatName } from "./heat-picker";
+export { useTilt } from "./use-tilt";

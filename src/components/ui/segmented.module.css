@@ -69,3 +69,14 @@
   min-height: 32px;
   padding: 0 11px;
 }
+
+/* Touch screens get taller targets; mouse layouts stay compact. */
+@media (pointer: coarse) {
+  .option {
+    min-height: 44px;
+  }
+
+  .sm .option {
+    min-height: 44px;
+  }
+}

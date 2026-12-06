@@ -1,4 +1,4 @@
-export type VibeId = "lofi" | "synthwave" | "chiptune" | "ambient";
+export type VibeId = "lofi" | "synthwave" | "chiptune" | "ambient" | "piano" | "breaks" | "marimba";
 
 export type Voice =
   | "kick"

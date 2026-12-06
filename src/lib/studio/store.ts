@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { DEFAULT_SHOW, type ElementTransform, type FormatId, type PlacedSticker, type ShowFlags } from "@/engine/types";
+import type { VibeId } from "@/lib/audio/types";
 
 /**
  * The user's customisation of their wrap, shared by the story player, the studio and the exporters,
@@ -14,7 +15,7 @@ export type StudioState = {
   /** Keyed by card id. */
   perCard: Record<string, CardCustomisation>;
   formatId: FormatId;
-  vibe: "lofi" | "synthwave" | "chiptune" | "ambient";
+  vibe: VibeId;
   /** Optional AI/template narrator line the user chose to keep, shown in share text. */
   roast: string | null;
 };

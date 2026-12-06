@@ -11,8 +11,8 @@ export const MODES = {
 export const PENTA_MAJOR = [0, 2, 4, 7, 9];
 export const PENTA_MINOR = [0, 3, 5, 7, 10];
 
-export type LeadTimbre = "keys" | "saw" | "pulse" | "bell";
-export type BassTimbre = "sub" | "pulse" | "triangle" | "drone";
+export type LeadTimbre = "keys" | "saw" | "pulse" | "bell" | "piano" | "pluck" | "mallet";
+export type BassTimbre = "sub" | "pulse" | "triangle" | "drone" | "reese";
 export type PadTimbre = "warm" | "supersaw" | "glass" | "chip";
 export type DrumKit = "dusty" | "punchy" | "chip" | "soft";
 
@@ -52,6 +52,10 @@ export type VibeDef = {
   /** 1 = no ducking; lower = deeper sidechain dip on each kick. */
   duck: number;
   crackle: boolean;
+  /** Steady rain bed under the whole piece (uses the crackle voice). */
+  rain?: boolean;
+  /** Calm arrangement: sparse hats, half-time arpeggio, gentler riser. */
+  calm?: boolean;
 };
 
 export const VIBE_DEFS: Record<VibeId, VibeDef> = {
@@ -181,6 +185,105 @@ export const VIBE_DEFS: Record<VibeId, VibeDef> = {
     delayFeedback: 0.5,
     delaySend: 0.25,
     duck: 0.8,
+    crackle: false,
+    calm: true,
+  },
+  piano: {
+    id: "piano",
+    name: "Rainy-day Piano",
+    blurb: "A felt piano by the window while the rain keeps time.",
+    bpm: [62, 78],
+    modes: { bright: MODES.major, dark: MODES.aeolian },
+    progressions: {
+      bright: [[0, 4, 5, 3], [0, 2, 3, 4], [3, 0, 4, 5]],
+      dark: [[0, 5, 2, 6], [0, 3, 5, 4], [5, 6, 0, 0]],
+    },
+    chordTones: [0, 2, 4, 8],
+    lead: "piano",
+    leadRange: [60, 86],
+    leadGrid: 2,
+    leadMaxBeats: 2,
+    bass: "sub",
+    pad: "warm",
+    arp: "always",
+    kit: "soft",
+    kick: [],
+    dropKick: [0, 10],
+    snare: [],
+    hats: [],
+    swing: 0.2,
+    reverbSec: 3.2,
+    reverbSend: 0.38,
+    delayBeats: 1,
+    delayFeedback: 0.3,
+    delaySend: 0.12,
+    duck: 0.9,
+    crackle: false,
+    rain: true,
+    calm: true,
+  },
+  breaks: {
+    id: "breaks",
+    name: "Cloudburst Breaks",
+    blurb: "Liquid drum and bass: fast breakbeats under a rolling low end.",
+    bpm: [158, 174],
+    modes: { bright: MODES.lydian, dark: MODES.dorian },
+    progressions: {
+      bright: [[0, 0, 4, 4], [0, 0, 5, 3], [3, 3, 0, 0]],
+      dark: [[0, 0, 5, 5], [0, 0, 3, 6], [5, 5, 6, 6]],
+    },
+    chordTones: [0, 2, 4, 6],
+    lead: "pluck",
+    leadRange: [64, 88],
+    leadGrid: 4,
+    leadMaxBeats: 2,
+    bass: "reese",
+    pad: "glass",
+    arp: "lift",
+    kit: "punchy",
+    kick: [0, 10],
+    dropKick: [0, 6, 10],
+    snare: [4, 12],
+    hats: [0, 2, 4, 6, 8, 10, 12, 14],
+    swing: 0,
+    reverbSec: 2.2,
+    reverbSend: 0.24,
+    delayBeats: 1.5,
+    delayFeedback: 0.38,
+    delaySend: 0.2,
+    duck: 0.5,
+    crackle: false,
+  },
+  marimba: {
+    id: "marimba",
+    name: "Trade-wind Marimba",
+    blurb: "Wooden mallets, shakers and a warm island breeze.",
+    bpm: [96, 112],
+    modes: { bright: MODES.major, dark: MODES.dorian },
+    progressions: {
+      bright: [[0, 3, 4, 3], [0, 5, 3, 4], [3, 4, 0, 5]],
+      dark: [[0, 3, 0, 4], [0, 6, 3, 4], [3, 6, 0, 0]],
+    },
+    chordTones: [0, 2, 4],
+    lead: "mallet",
+    leadRange: [60, 84],
+    leadGrid: 2,
+    leadMaxBeats: 1,
+    bass: "sub",
+    pad: "warm",
+    arp: "always",
+    kit: "dusty",
+    kick: [0, 6, 8],
+    dropKick: [0, 6, 8, 14],
+    snare: [4, 12],
+    hats: [0, 2, 3, 4, 6, 8, 10, 11, 12, 14],
+    swing: 0.18,
+    reverbSec: 1.6,
+    reverbSend: 0.2,
+    delayBeats: 0.75,
+    delayFeedback: 0.3,
+    delaySend: 0.16,
+    duck: 0.75,
     crackle: false,
   },
 };

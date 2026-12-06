@@ -109,6 +109,28 @@ function busiestOf(days: ContributionDay[]) {
   return best;
 }
 
+/**
+ * GitHub's own 0-4 buckets are quartiles of the busiest day, so one huge day flattens everything
+ * else into level 1. Re-bucket by where each day sits among the year's active days instead
+ * (bottom 35% → 1, next 30% → 2, next 22% → 3, top 13% → 4) so the heatmap shows real texture.
+ */
+export function relevel(days: ContributionDay[]): ContributionDay[] {
+  const active = days.filter((day) => day.count > 0).map((day) => day.count).sort((a, b) => a - b);
+  if (!active.length) return days.map((day) => (day.level === 0 ? day : { ...day, level: 0 }));
+  const at = (q: number) => active[Math.min(active.length - 1, Math.floor(q * active.length))];
+  const cuts = [at(0.35), at(0.65), at(0.87)];
+  return days.map((day) => {
+    let level = 0;
+    if (day.count > 0) {
+      level = 1;
+      for (const cut of cuts) if (day.count > cut) level += 1;
+      // A year where almost every active day has the same count still deserves a peak.
+      if (day.count === active[active.length - 1] && active[active.length - 1] > active[0]) level = 4;
+    }
+    return level === day.level ? day : { ...day, level };
+  });
+}
+
 function sortDays(days: ContributionDay[]) {
   return [...days].sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -122,7 +144,7 @@ export function computeYearCore(
 ): YearCore {
   const today = todayIso(now);
   const inProgress = year === now.getUTCFullYear();
-  const days = sortDays(rawDays).filter((day) => day.date.startsWith(String(year)) && day.date <= today);
+  const days = relevel(sortDays(rawDays).filter((day) => day.date.startsWith(String(year)) && day.date <= today));
   const summed = days.reduce((sum, day) => sum + day.count, 0);
   // GitHub's heading total can include private contributions that are also in the cells; prefer the
   // cell sum when cells carry counts so every chart adds up to the headline number.

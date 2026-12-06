@@ -31,6 +31,14 @@ export const KEYWORDS = [
   "rhrits",
 ];
 
+export const OG_SIZE = { width: 1200, height: 630 } as const;
+export const OG_ALT = "WRAP. The Commit Almanac: your GitHub year, read as weather, beside a green contribution calendar";
+
+/** Path of the generated share card; with a login it names that GitHub user. */
+export function ogImagePath(login?: string) {
+  return login ? `/og?u=${encodeURIComponent(login)}` : "/og";
+}
+
 /** Browser chrome colours for the light and dark paper stocks. */
 export const THEME_COLORS = { light: "#F3ECDD", dark: "#17131F", ember: "#FF5B23" } as const;
 
@@ -62,7 +70,7 @@ export function jsonLd() {
         name: SITE_NAME,
         alternateName: ["The Commit Almanac", "GitHub Contribution Wrap"],
         url: SITE_URL,
-        image: new URL("/og.png", SITE_URL).toString(),
+        image: new URL(ogImagePath(), SITE_URL).toString(),
         logo: new URL("/logo.svg", SITE_URL).toString(),
         applicationCategory: "DeveloperApplication",
         operatingSystem: "Web",
@@ -92,6 +100,7 @@ export function jsonLd() {
           "Customisable share cards in story, post, square and wide formats",
           "MP4 video export rendered in the browser",
           "3D contribution game with generated music",
+          "AI year wrap that needs no GitHub account",
         ],
       },
       {

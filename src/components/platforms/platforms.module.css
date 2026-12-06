@@ -1,0 +1,334 @@
+.section {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+  color: var(--ink);
+}
+
+.head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.head p {
+  margin: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--step-4);
+}
+
+.lede {
+  max-width: 60ch;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper-lift);
+  min-width: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.field {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.fieldBody {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.fieldLabel {
+  color: var(--ink-soft);
+}
+
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 18px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--ink);
+  color: #1f1a2e;
+  font-family: var(--fm);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.inputRow {
+  position: relative;
+  display: flex;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 40px 0 12px;
+  border: 1.5px solid var(--line-strong, var(--line));
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--fb);
+  /* 16px keeps iOS from zooming the page on focus. */
+  font-size: 16px;
+}
+
+.input::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.6;
+}
+
+.input:focus-visible,
+.clear:focus-visible,
+.scroller:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--accent-text);
+}
+
+.clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.clear:hover {
+  color: var(--ink);
+}
+
+.status {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: var(--step--1);
+  line-height: 1.4;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.statusError {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.results {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper-lift);
+}
+
+.merged {
+  border-color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.panelHead p {
+  margin: 0;
+}
+
+.panelTitle {
+  margin: 4px 0 0;
+  font-size: var(--step-3);
+}
+
+.sourceName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sourceName .mark {
+  margin-top: 0;
+}
+
+.sourceTitle {
+  margin: 0;
+  font-family: var(--fb);
+  font-size: var(--step-1);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.handle,
+.unit {
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* The year grid is wider than a phone: it scrolls here, never the page. */
+.scroller {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+  border-radius: var(--radius-xs);
+  scrollbar-width: thin;
+}
+
+.map {
+  display: block;
+  /* Keep the cells at their real size; the frame scrolls instead of the grid shrinking. */
+  max-width: none;
+  flex: none;
+}
+
+.month {
+  fill: var(--ink-soft);
+  font-family: var(--fm);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.stat {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stat dt {
+  color: var(--ink-soft);
+}
+
+.stat dd {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.statValue {
+  font-size: var(--step-3);
+}
+
+.statNote {
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.breakdown {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--heat-0);
+}
+
+.segment {
+  flex-basis: 0;
+  min-width: 3px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legendName {
+  font-weight: 600;
+}
+
+.legendValue {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}

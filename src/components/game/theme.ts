@@ -14,6 +14,7 @@ export function gameVars(palette: Palette): CSSProperties {
     "--g-accent-4": palette.accents[3],
     "--g-on-accent": palette.onAccent,
     "--g-fire": palette.fire[2],
+    "--g-heat": palette.heat[3],
     "--g-glass": palette.dark ? palette.glassTint : "rgba(31, 26, 46, 0.42)",
     "--g-glass-ink": "#fff7e6",
   } as CSSProperties;

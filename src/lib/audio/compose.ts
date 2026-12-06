@@ -193,10 +193,10 @@ export function composeScore(year: YearStats, login: string, vibe: VibeId, durat
     // pad
     const padVel = { intro: 0.7, verse: 0.45 + 0.3 * e, streak: 0.7, build: 0.75, drop: 0.85, breakdown: 0.9, outro: 0.8 }[kind];
     voicing.forEach((m, i) => push(bar, 0, "pad", m, padVel, BEATS_PER_BAR, (i % 2 ? 0.25 : -0.25) * (i ? 1 : 0)));
-    if (def.crackle) push(bar, 0, "crackle", 0, 0.6, BEATS_PER_BAR);
+    if (def.crackle || def.rain) push(bar, 0, "crackle", 0, 0.6, BEATS_PER_BAR);
 
     // riser into the drop, impact on it
-    if ((kind === "build" || (bar === 0 && dropBody === 0)) && kind !== "outro") push(bar, 0, "riser", 0, def.id === "ambient" ? 0.5 : 0.75, BEATS_PER_BAR);
+    if ((kind === "build" || (bar === 0 && dropBody === 0)) && kind !== "outro") push(bar, 0, "riser", 0, def.calm ? 0.5 : 0.75, BEATS_PER_BAR);
     if (kind === "drop") push(bar, 0, "impact", 0, 0.85, 4);
     if (kind === "outro") push(bar, 0, "impact", 0, 0.5, 4);
 
@@ -204,7 +204,7 @@ export function composeScore(year: YearStats, login: string, vibe: VibeId, durat
     const arpOn = def.arp === "always" ? kind !== "outro" : def.arp === "lift" && lift;
     if (arpOn) {
       const quiet = kind === "intro" || kind === "breakdown";
-      const grid = quiet || def.id === "ambient" ? 2 : 1;
+      const grid = quiet || def.calm || def.id === "marimba" || def.id === "breaks" ? 2 : 1;
       const up = voicing.map((m) => m + 12);
       const seq = [...up, ...up.slice(1, -1).reverse()];
       for (let s = 0, k = 0; s < STEPS; s += grid, k += 1) {
@@ -229,7 +229,7 @@ export function composeScore(year: YearStats, login: string, vibe: VibeId, durat
 
     if (kind !== "intro" && kind !== "breakdown" && kind !== "outro") {
       const extra =
-        def.id === "ambient"
+        def.calm
           ? euclid(kind === "drop" ? 8 : e >= 0.4 ? Math.round(e * 6) : 0, STEPS, 2)
           : euclid(Math.round(intensity * 3 + e * 4) + (kind === "streak" ? 6 : 0) + (kind === "drop" ? 4 : 0), STEPS, 1);
       for (let s = 0; s < STEPS; s += 1) {
@@ -257,6 +257,13 @@ export function composeScore(year: YearStats, login: string, vibe: VibeId, durat
           const oct = (kind === "drop" || kind === "streak") && k % 2 === 1 ? 12 : 0;
           push(bar, s, "bass", bassMidi + oct, s % 4 === 0 ? 0.9 : 0.7, (grid / 4) * 0.8);
         }
+      } else if (def.bass === "reese") {
+        // Long rolling notes that answer the break: root, then a syncopated push up a fifth or octave.
+        const hits = kind === "drop" || kind === "streak" ? [[0, 0], [6, 0], [10, 7], [14, 12]] : e < 0.3 ? [[0, 0]] : [[0, 0], [10, 7]];
+        hits.forEach(([s, off], i) => {
+          const next = i + 1 < hits.length ? hits[i + 1][0] : STEPS;
+          push(bar, s, "bass", bassMidi + off, i ? 0.75 : 0.9, ((next - s) / 4) * 0.92);
+        });
       } else {
         const pattern = e < 0.3 && kind === "verse" ? [0, 7, 0, 7] : [0, 0, 7, 0, 12, 0, 7, 0];
         const grid = STEPS / pattern.length;

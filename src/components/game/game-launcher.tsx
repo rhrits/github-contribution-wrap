@@ -18,7 +18,7 @@ const GameView = dynamic(loadView, {
   ssr: false,
   loading: () => (
     <div className={styles.loading}>
-      <p className={styles.mono}>Firing the kiln…</p>
+      <p className={styles.mono}>Opening the garage…</p>
     </div>
   ),
 });
@@ -40,7 +40,7 @@ export type GameLauncherProps = {
   onExit: () => void;
 };
 
-/** Full-viewport Emberline mode: splash → lazily loaded 3D run → summary. */
+/** Full-viewport Git GTA mode: splash → lazily loaded 3D city → summary. */
 export function GameLauncher({ year, login, palette, onFinish, onExit }: GameLauncherProps) {
   const [stage, setStage] = useState<"splash" | "play">("splash");
   const [runKey, setRunKey] = useState(0);
@@ -71,73 +71,74 @@ export function GameLauncher({ year, login, palette, onFinish, onExit }: GameLau
 
   const restart = useCallback(() => setRunKey((key) => key + 1), []);
 
-  const quiet = year.activeDays < 30 || year.total < 60;
   const busiest = year.busiestDay;
 
   return (
-    <div className={styles.root} style={gameVars(palette)} role="application" aria-label="Emberline, a 3D run through your year">
+    <div className={styles.root} style={gameVars(palette)} role="application" aria-label="Git GTA, a drive through a city built from your year">
       {stage === "splash" ? (
         <div className={styles.splash}>
           <section className={`${styles.glass} ${styles.splashCard}`}>
             <span className={styles.tape} aria-hidden />
-            <p className={styles.mono}>Commit Isle · Field trial {year.year}</p>
-            <h1 className={styles.title}>Emberline</h1>
+            <p className={styles.mono}>Commit Isle · Grand Tour, Almanac edition · {year.year}</p>
+            <h1 className={styles.title}>Git GTA</h1>
             <p className={styles.lede}>
-              Storm-chase your {year.year} on the Kiln Glider. Every day is a slot on the sky-road, every contribution an ember to
-              catch, month by month, all the way to the isle.
+              A small city built from open source, with streets paved in your {year.year} contribution graph. Drive to each month&apos;s gate, then
+              grab that month&apos;s cubes before the clock runs out.
             </p>
             <div className={styles.chips}>
-              <span className={`${styles.chip} ${styles.mono}`}>{year.total.toLocaleString("en-US")} embers</span>
-              <span className={`${styles.chip} ${styles.mono}`}>{year.activeDays} stormy days</span>
+              <span className={`${styles.chip} ${styles.mono}`}>{year.total.toLocaleString("en-US")} contributions</span>
+              <span className={`${styles.chip} ${styles.mono}`}>{year.activeDays} active days</span>
               {busiest ? <span className={`${styles.chip} ${styles.mono}`}>Big storm · {formatDay(busiest.date)}</span> : null}
             </div>
             <ul className={styles.howto}>
               {coarse ? (
                 <>
                   <li>
-                    <span className={styles.key}>Drag</span> anywhere to steer across the seven weekday lanes
+                    <span className={styles.key}>Left pad</span> slide your thumb to steer
                   </li>
                   <li>
-                    <span className={styles.key}>Flare</span> tap the glowing button for a burst of speed
+                    <span className={styles.key}>Gas · Brake</span> right thumb; brake again to reverse
+                  </li>
+                  <li>
+                    <span className={styles.key}>Push</span> a burst of speed, charged by cubes
                   </li>
                 </>
               ) : (
                 <>
                   <li>
-                    <span className={styles.key}>A D / ← →</span> steer across the seven weekday lanes
+                    <span className={styles.key}>W A S D / arrows</span> drive, brake and reverse
                   </li>
                   <li>
-                    <span className={styles.key}>Space</span> fire the flare when the meter glows
+                    <span className={styles.key}>Space</span> push: a burst of speed, charged by cubes
                   </li>
                   <li>
-                    <span className={styles.key}>Esc</span> pause
+                    <span className={styles.key}>Esc</span> menu, finish run, city directory
                   </li>
                 </>
               )}
               <li>
-                <span className={styles.key}>Rings</span> clear-sky updrafts; pumice just slows you down
+                <span className={styles.key}>Buildings</span> real repos and people: drive up or tap one to visit it
+              </li>
+              <li>
+                <span className={styles.key}>Combos</span> chain cubes for up to ×8; traffic and red barriers reset it
               </li>
             </ul>
-            <p className={styles.hand}>
-              {quiet
-                ? "Mote here! A quiet year means calm skies and extra updrafts. Let's float."
-                : "Mote here! Let go for a moment and I'll steer. Nobody falls off this road."}
-            </p>
+            <p className={styles.hand}>Pip here, riding on the roof. No game over in this town: run out of time and we just roll on to the next month.</p>
             <div className={styles.actions}>
               <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={start} onPointerEnter={() => void loadView()}>
-                Start run
+                Start driving
               </button>
               <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={onExit}>
                 Back
               </button>
             </div>
             <p className={styles.mono} style={{ opacity: 0.75 }}>
-              About 90 seconds · sound on
+              About 5 minutes · finish any time · sound on
             </p>
           </section>
         </div>
       ) : (
-        <GameView key={runKey} year={year} login={login} palette={palette} coarse={coarse} onFinish={onFinish} onExit={onExit} onRestart={restart} />
+        <GameView key={runKey} edition={runKey} year={year} login={login} palette={palette} coarse={coarse} onFinish={onFinish} onExit={onExit} onRestart={restart} />
       )}
     </div>
   );

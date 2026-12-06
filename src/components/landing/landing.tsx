@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowRight, Cpu, EyeOff, Lock, ShieldCheck } from "lucide-react";
+import { ArrowRight, Cpu, EyeOff, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Credit } from "@/components/brand/credit";
 import { Mascot } from "@/components/brand/mascot";
 import { Wordmark } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,8 @@ type LandingProps = {
   loading: boolean;
   error: string | null;
   onSubmit: (username: string) => void;
+  /** Opens the AI year wrap, which needs no GitHub username. */
+  onOpenAi?: () => void;
 };
 
 const EXAMPLES = ["torvalds", "gaearon", "sindresorhus", "rhrits"];
@@ -76,7 +79,7 @@ const STEPS = [
   },
 ];
 
-export function Landing({ initialUsername = "", loading, error, onSubmit }: LandingProps) {
+export function Landing({ initialUsername = "", loading, error, onSubmit, onOpenAi }: LandingProps) {
   const [value, setValue] = useState(initialUsername);
   const [localError, setLocalError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -125,6 +128,7 @@ export function Landing({ initialUsername = "", loading, error, onSubmit }: Land
         <a className={styles.mastLink} href="#how">
           How it works
         </a>
+        <Credit className={styles.mastCredit} />
       </header>
 
       <main>
@@ -230,6 +234,19 @@ export function Landing({ initialUsername = "", loading, error, onSubmit }: Land
                 ))}
               </ul>
             </div>
+
+            {onOpenAi ? (
+              <button type="button" className={styles.aiEntry} onClick={onOpenAi} disabled={loading}>
+                <span className={styles.aiIcon} aria-hidden="true">
+                  <Sparkles size={20} />
+                </span>
+                <span className={styles.aiText}>
+                  <span className={styles.aiTitle}>No GitHub? Wrap your AI year</span>
+                  <span className={styles.aiBody}>A few quick questions about how you worked with AI, turned into a story to share. No username needed.</span>
+                </span>
+                <ArrowRight size={20} aria-hidden="true" className={styles.aiGo} />
+              </button>
+            ) : null}
           </div>
         </section>
 

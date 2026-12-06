@@ -322,10 +322,26 @@ function crackle(ctx: BaseAudioContext, s: Session, n: Note, t: number) {
   amp.gain.linearRampToValueAtTime(n.vel * 1.1, t + 0.02);
   amp.gain.setValueAtTime(n.vel * 1.1, t + dur - 0.02);
   amp.gain.linearRampToValueAtTime(0, t + dur);
-  src.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: 2500, Q: 0.5 })).connect(amp);
+  src.connect(new BiquadFilterNode(ctx, { type: "bandpass", frequency: s.def.rain ? 5200 : 2500, Q: 0.5 })).connect(amp);
   route(ctx, s, amp, 0, false, 0, 0);
   src.start(t, (n.beat * 0.61) % 3.9);
   src.stop(t + dur + 0.01);
+  if (s.def.rain) {
+    // Rain bed: the droplets above over a steady band of filtered hiss.
+    const { src: hiss, offset } = noiseSource(ctx, n.beat * 0.43);
+    const bed = new GainNode(ctx, { gain: 0 });
+    bed.gain.setValueAtTime(0, t);
+    bed.gain.linearRampToValueAtTime(n.vel * 0.07, t + 0.02);
+    bed.gain.setValueAtTime(n.vel * 0.07, t + dur - 0.02);
+    bed.gain.linearRampToValueAtTime(0, t + dur);
+    hiss
+      .connect(new BiquadFilterNode(ctx, { type: "highpass", frequency: 1800 }))
+      .connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 7500 }))
+      .connect(bed);
+    route(ctx, s, bed, 0, false, 0.2, 0);
+    hiss.start(t, offset);
+    hiss.stop(t + dur + 0.01);
+  }
 }
 
 function bass(ctx: BaseAudioContext, s: Session, n: Note, t: number) {
@@ -359,6 +375,21 @@ function bass(ctx: BaseAudioContext, s: Session, n: Note, t: number) {
       adsr(amp.gain, t, n.vel * 0.21, 0.002, 0.05, 1, hold, 0.02);
       o.start(t);
       o.stop(end);
+      break;
+    }
+    case "reese": {
+      // Two detuned saws beating against each other over a sine sub.
+      const lp = new BiquadFilterNode(ctx, { type: "lowpass", Q: 1.5, frequency: 520 });
+      lp.frequency.setValueAtTime(900, t);
+      lp.frequency.setTargetAtTime(380, t, 0.18);
+      for (const [type, detune, gain] of [["sawtooth", -14, 0.5], ["sawtooth", 14, 0.5], ["sine", 0, 1]] as const) {
+        const o = osc(ctx, type, f, detune);
+        o.connect(new GainNode(ctx, { gain })).connect(type === "sine" ? amp : lp);
+        o.start(t);
+        o.stop(end);
+      }
+      lp.connect(amp);
+      adsr(amp.gain, t, n.vel * 0.2, 0.012, 0.2, 0.85, hold, 0.06);
       break;
     }
     case "drone": {
@@ -431,6 +462,54 @@ function lead(ctx: BaseAudioContext, s: Session, n: Note, t: number) {
       end = hold + 0.1;
       break;
     }
+    case "piano": {
+      // Felt piano: a few harmonics through a lowpass that closes as the note decays.
+      const lp = new BiquadFilterNode(ctx, { type: "lowpass", Q: 0.5, frequency: f * 5 });
+      lp.frequency.setValueAtTime(Math.min(9000, f * (3 + 4 * n.vel)), t);
+      lp.frequency.setTargetAtTime(f * 1.6, t, 0.5);
+      for (const [type, ratio, gain] of [["triangle", 1, 1], ["sine", 2.002, 0.4], ["sine", 3.006, 0.16], ["sine", 4.013, 0.07]] as const) {
+        const o = osc(ctx, type, f * ratio);
+        o.connect(new GainNode(ctx, { gain })).connect(lp);
+        sources.push(o);
+      }
+      lp.connect(amp);
+      adsr(amp.gain, t, n.vel * 0.2, 0.006, 1.6, 0.18, hold, 0.5);
+      sends = [0.9, 0.25];
+      end = hold + 1.2;
+      break;
+    }
+    case "pluck": {
+      const o = osc(ctx, "sawtooth", f);
+      const sub = osc(ctx, "square", f / 2);
+      const lp = new BiquadFilterNode(ctx, { type: "lowpass", Q: 4, frequency: f * 9 });
+      lp.frequency.setValueAtTime(Math.min(11000, f * 9), t);
+      lp.frequency.setTargetAtTime(f * 1.5, t, 0.09);
+      o.connect(lp);
+      sub.connect(new GainNode(ctx, { gain: 0.3 })).connect(lp);
+      lp.connect(amp);
+      adsr(amp.gain, t, n.vel * 0.2, 0.003, 0.35, 0.3, hold, 0.2);
+      sources.push(o, sub);
+      sends = [0.7, 1];
+      break;
+    }
+    case "mallet": {
+      // Marimba bar: fundamental plus the tuned 4th partial, which dies almost at once.
+      const c = osc(ctx, "sine", f);
+      const p4 = osc(ctx, "sine", f * 4);
+      const p4Amp = new GainNode(ctx, { gain: 0 });
+      perc(p4Amp.gain, t, 0.45, 0.001, 0.07);
+      const knock = osc(ctx, "triangle", f * 9.2);
+      const knockAmp = new GainNode(ctx, { gain: 0 });
+      perc(knockAmp.gain, t, 0.12, 0.001, 0.02);
+      c.connect(amp);
+      p4.connect(p4Amp).connect(amp);
+      knock.connect(knockAmp).connect(amp);
+      perc(amp.gain, t, n.vel * 0.3, 0.002, 0.7);
+      sources.push(c, p4, knock);
+      sends = [0.5, 0.5];
+      end = t + 1.1;
+      break;
+    }
     case "bell": {
       const c = osc(ctx, "sine", f);
       const m = osc(ctx, "sine", f * 3.5);
@@ -493,6 +572,23 @@ function arp(ctx: BaseAudioContext, s: Session, n: Note, t: number) {
     o = osc(ctx, "square", f);
     o.connect(amp);
     adsr(amp.gain, t, n.vel * 0.13, 0.002, 0.05, 0.7, hold, 0.02);
+  } else if (s.def.id === "piano") {
+    // Left-hand broken chord: soft, dark, long release.
+    o = osc(ctx, "triangle", f);
+    const lp = new BiquadFilterNode(ctx, { type: "lowpass", frequency: f * 2.5, Q: 0.4 });
+    o.connect(lp).connect(amp);
+    perc(amp.gain, t, n.vel * 0.17, 0.008, 1.4);
+    end = t + 1.6;
+  } else if (s.def.id === "marimba") {
+    o = osc(ctx, "sine", f);
+    const p4 = osc(ctx, "sine", f * 4);
+    const p4Amp = new GainNode(ctx, { gain: 0 });
+    perc(p4Amp.gain, t, 0.35, 0.001, 0.05);
+    p4.connect(p4Amp).connect(amp);
+    extra.push(p4);
+    o.connect(amp);
+    perc(amp.gain, t, n.vel * 0.2, 0.002, 0.4);
+    end = t + 0.7;
   } else if (s.def.id === "ambient") {
     o = osc(ctx, "sine", f);
     const m = osc(ctx, "sine", f * 2);

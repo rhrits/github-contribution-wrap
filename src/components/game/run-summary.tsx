@@ -15,10 +15,10 @@ type Props = {
 };
 
 const GRADE_LINE: Record<RunResult["grade"], string> = {
-  S: "Storm chaser supreme. Barely an ember left in the sky.",
-  A: "A bright run. The isle's kilns are roaring.",
-  B: "A solid flight. Plenty of embers glowing home.",
-  C: "A breezy run. The sky keeps the rest for next time.",
+  S: "Mayor of Commit City. Barely a cube left on the streets.",
+  A: "A sharp drive. Most of your year is in the boot.",
+  B: "A solid lap of the city. Plenty of cubes came home.",
+  C: "A scenic cruise. The streets keep the rest for next time.",
 };
 
 export function RunSummary({ result, year, onOpen, onAgain, onExit }: Props) {
@@ -28,19 +28,19 @@ export function RunSummary({ result, year, onOpen, onAgain, onExit }: Props) {
     <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Run summary">
       <section className={`${styles.glass} ${styles.panel}`}>
         <span className={styles.tape} aria-hidden />
-        <p className={styles.mono}>Run complete · {year.year} forecast verified</p>
+        <p className={styles.mono}>Run complete · {year.year} driven</p>
         <div className={styles.summaryHead}>
           <div>
             {empty ? (
               <>
                 <div className={styles.big}>Calm</div>
-                <p className={styles.lede}>A whole year of clear skies. You flew the scenic route.</p>
+                <p className={styles.lede}>A whole year of clear skies. You took the scenic route.</p>
               </>
             ) : (
               <>
                 <div className={styles.big}>{result.percent}%</div>
                 <p className={styles.lede}>
-                  {result.collected.toLocaleString("en-US")} of your {result.available.toLocaleString("en-US")} contributions lit
+                  {result.collected.toLocaleString("en-US")} of your {result.available.toLocaleString("en-US")} contributions collected
                 </p>
               </>
             )}
@@ -60,8 +60,8 @@ export function RunSummary({ result, year, onOpen, onAgain, onExit }: Props) {
             <dd>×{result.bestMultiplier}</dd>
           </div>
           <div className={`${styles.chip} ${styles.stat}`}>
-            <dt className={styles.mono}>Heatwave lit</dt>
-            <dd>{streak > 0 ? `${result.streakLit} / ${streak} days` : "No heatwave"}</dd>
+            <dt className={styles.mono}>Longest streak</dt>
+            <dd>{streak > 0 ? `${result.streakLit} / ${streak} days` : "No streak"}</dd>
           </div>
           <div className={`${styles.chip} ${styles.stat}`}>
             <dt className={styles.mono}>Big storm{year.busiestDay ? ` · ${formatDay(year.busiestDay.date)}` : ""}</dt>
@@ -72,7 +72,7 @@ export function RunSummary({ result, year, onOpen, onAgain, onExit }: Props) {
             <dd>{result.bestMonth ? `${MONTH_LABEL[result.bestMonth.index]} · ${result.bestMonth.percent}%` : "All calm"}</dd>
           </div>
           <div className={`${styles.chip} ${styles.stat}`}>
-            <dt className={styles.mono}>Run time</dt>
+            <dt className={styles.mono}>Drive time</dt>
             <dd>{formatDuration(result.durationSec)}</dd>
           </div>
         </dl>

@@ -1,16 +1,7 @@
-import {
-  Color,
-  DataTexture,
-  NearestFilter,
-  RedFormat,
-  type Material,
-  type BufferGeometry,
-  type Texture,
-  type Object3D,
-  type Mesh,
-} from "three";
+import { Color, type BufferGeometry, type Material, type Mesh, type Object3D, type Texture } from "three";
 import type { Palette } from "@/engine/palettes";
-import type { QualityTier, TrackPlan } from "../types";
+import type { CanvasFonts } from "@/lib/fonts";
+import type { QualityTier } from "../types";
 
 /** Collects GPU resources so dispose() can free all of them exactly once. */
 export class Bin {
@@ -42,17 +33,6 @@ export class Bin {
   }
 }
 
-/** Three-step toon ramp: the riso look comes from hard light bands, not smooth shading. */
-export function toonRamp(bin: Bin) {
-  const data = new Uint8Array([70, 150, 255]);
-  const texture = new DataTexture(data, data.length, 1, RedFormat);
-  texture.minFilter = NearestFilter;
-  texture.magFilter = NearestFilter;
-  texture.generateMipmaps = false;
-  texture.needsUpdate = true;
-  return bin.add(texture);
-}
-
 /** Parses "#rrggbb" or "rgba(...)" palette strings (alpha ignored). */
 export function color(value: string) {
   const rgba = value.match(/rgba?\(([^)]+)\)/);
@@ -67,68 +47,28 @@ export function mixHex(a: string, b: string, t: number) {
   return color(a).lerp(color(b), t);
 }
 
-export type SkyColors = { top: Color; horizon: Color; glow: Color; cloud: Color; ground: Color };
-
-type SeasonSpec = { top: string; horizon: string; glow: string; cloud: string };
-
-/** Dusk storm-chasing skies per season; stormy months darken toward thunderheads. */
-const SEASONS: SeasonSpec[] = [
-  { top: "#28356A", horizon: "#C7B4DA", glow: "#FFE1C2", cloud: "#ECE4F2" }, // frost
-  { top: "#4A2F6B", horizon: "#F2A2B6", glow: "#FFD6A0", cloud: "#F7E1E7" }, // bloom
-  { top: "#3A285C", horizon: "#FF9858", glow: "#FFD27A", cloud: "#F8DDC6" }, // sun
-  { top: "#2A1B3D", horizon: "#E25F3C", glow: "#FFB04A", cloud: "#DDB7AA" }, // ember
-  { top: "#121B3C", horizon: "#4D7A94", glow: "#B6F2D8", cloud: "#BCC6DC" }, // aurora
-];
-
-export function seasonOf(month: number) {
-  if (month <= 1) return 0;
-  if (month <= 4) return 1;
-  if (month <= 7) return 2;
-  if (month <= 10) return 3;
-  return 4;
-}
-
-export function monthSky(month: number, intensity: number, accent: string): SkyColors {
-  const spec = SEASONS[seasonOf(month)];
-  const storm = Math.min(1, intensity) * 0.45;
-  const top = color(spec.top).lerp(color("#160F22"), storm);
-  const horizon = color(spec.horizon).lerp(color(accent), 0.12).lerp(color("#6B5468"), storm * 0.6);
-  const glow = color(spec.glow);
-  const cloud = color(spec.cloud).lerp(color("#857891"), storm);
-  const ground = cloud.clone().multiplyScalar(0.55);
-  return { top, horizon, glow, cloud, ground };
-}
-
-export function lerpSky(a: SkyColors, b: SkyColors, t: number, out: SkyColors) {
-  out.top.copy(a.top).lerp(b.top, t);
-  out.horizon.copy(a.horizon).lerp(b.horizon, t);
-  out.glow.copy(a.glow).lerp(b.glow, t);
-  out.cloud.copy(a.cloud).lerp(b.cloud, t);
-  out.ground.copy(a.ground).lerp(b.ground, t);
-  return out;
-}
-
-export function emptySky(): SkyColors {
-  return { top: new Color(), horizon: new Color(), glow: new Color(), cloud: new Color(), ground: new Color() };
+export function cssOf(value: Color) {
+  return `#${value.getHexString()}`;
 }
 
 /** Per-engine resources every world module receives. */
 export type Shared = {
   bin: Bin;
-  plan: TrackPlan;
   palette: Palette;
+  fonts: CanvasFonts;
   tier: QualityTier;
-  ramp: Texture;
-  /** Seconds since the engine started (shader clock). */
-  time: { value: number };
-  /** Additive shaders fade by distance instead of fogging, which would brighten them. */
-  fadeNear: { value: number };
-  fadeFar: { value: number };
+  reducedMotion: boolean;
+  seed: number;
 };
 
-/** Distance fade for additive shaders: declare uniforms + call fadeOf(viewDepth). */
-export const FADE_GLSL = /* glsl */ `
-uniform float uFadeNear;
-uniform float uFadeFar;
-float fadeOf(float depth) { return 1.0 - smoothstep(uFadeNear, uFadeFar, depth); }
-`;
+export type Season = "snow" | "petals" | "sun" | "rain" | "leaves";
+
+export const SEASON_OF_MONTH: Season[] = ["snow", "snow", "petals", "petals", "petals", "sun", "rain", "rain", "leaves", "leaves", "leaves", "snow"];
+
+export const SEASON_LABEL: Record<Season, string> = {
+  snow: "Snow",
+  petals: "Blossom",
+  sun: "Sunshine",
+  rain: "Monsoon",
+  leaves: "Falling leaves",
+};

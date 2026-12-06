@@ -1,0 +1,342 @@
+/* ---------- Welcome screen ---------- */
+
+.intro {
+  min-height: 100dvh;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  overflow-x: clip;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--a3) 22%, transparent), transparent 70%),
+    var(--grain),
+    var(--fibre);
+  background-size: auto, 240px 240px, 400px 400px;
+  background-blend-mode: normal, var(--grain-blend), var(--grain-blend);
+  color: var(--ink);
+}
+
+.introBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 2px solid var(--ink);
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--fb);
+  font-size: var(--step--1);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  touch-action: manipulation;
+}
+
+.linkButton:hover {
+  color: var(--accent-text);
+}
+
+.introMain {
+  display: flex;
+  flex-direction: column;
+  max-width: 44rem;
+  padding: var(--space-5) 0 var(--space-7);
+}
+
+.kicker {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-soft);
+}
+
+.introTitle {
+  margin: 0;
+  font-size: var(--step-3);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.introNote {
+  margin: var(--space-3) 0 0;
+  font-size: var(--step-0);
+  color: var(--ink-soft);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--paper-hi) 70%, transparent);
+}
+
+.stepCurrent {
+  border: 2px solid var(--ink);
+  background-color: var(--paper-hi);
+  background-image: linear-gradient(120deg, color-mix(in srgb, var(--a3) 30%, transparent), transparent 55%);
+  box-shadow: 3px 4px 0 var(--ink);
+}
+
+.stepNo {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  font-family: var(--fd);
+  font-size: var(--step-1);
+  line-height: 1;
+}
+
+.stepCurrent .stepNo {
+  background: var(--a0);
+  color: var(--on-accent);
+}
+
+.stepDone .stepNo {
+  background: var(--heat-3);
+  border-color: var(--heat-4);
+  color: var(--sticker-paper);
+}
+
+.stepText {
+  min-width: 0;
+}
+
+.stepMeta {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.stepTitle {
+  margin: 2px 0;
+  font-size: var(--step-1);
+  line-height: 1.1;
+}
+
+.stepBody {
+  margin: 0;
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+.stepMascot {
+  flex: none;
+}
+
+.introActions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.skip {
+  font-size: var(--step-0);
+}
+
+/* ---------- Hub coach card ---------- */
+
+.coach {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  background-color: var(--paper-hi);
+  background-image: linear-gradient(120deg, color-mix(in srgb, var(--a3) 34%, transparent), transparent 60%), var(--grain);
+  background-size: auto, 240px 240px;
+  background-blend-mode: normal, var(--grain-blend);
+  box-shadow: 3px 4px 0 var(--ink);
+}
+
+.coachHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.coachHead p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px -10px -8px 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  touch-action: manipulation;
+}
+
+.close:hover {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.pips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pipButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px 4px 4px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  color: var(--ink);
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.pipButton:hover {
+  border-color: var(--ink);
+}
+
+.pipNext .pipButton {
+  border: 2px solid var(--ink);
+  background: var(--paper);
+}
+
+.pipDot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  font-family: var(--fm);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.pipNext .pipDot {
+  background: var(--a0);
+  color: var(--on-accent);
+}
+
+.pipDone .pipDot {
+  background: var(--heat-3);
+  border-color: var(--heat-4);
+  color: var(--sticker-paper);
+}
+
+.pipLabel {
+  min-width: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.coachNext {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.coachMascot {
+  flex: none;
+}
+
+.coachText {
+  min-width: 0;
+}
+
+.coachText p {
+  margin: 0;
+}
+
+.coachTitle {
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.coachBody {
+  margin-top: 2px !important;
+  font-size: var(--step--1);
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.coachGo {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+@media (min-width: 560px) {
+  .coachNext {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .coachGo {
+    grid-column: auto;
+    width: auto;
+  }
+
+  .step {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .introActions {
+    align-items: flex-start;
+  }
+
+  .introActions > :first-child {
+    width: auto;
+    min-width: 20rem;
+  }
+}
+
+@media (min-width: 980px) and (max-width: 1180px) {
+  .coachNext {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .coachGo {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
