@@ -1,6 +1,7 @@
 import type { CanvasFonts } from "@/lib/fonts";
 import type { Palette } from "@/engine/palettes";
 import type { YearStats } from "@/lib/wrap/types";
+import type { BuffId, LevelInfo, SaveStore } from "./economy";
 import type { Loadout } from "./loadout";
 import type { WorldData } from "./world-data";
 import type { WorldMap } from "./world-map";
@@ -92,13 +93,64 @@ export type GameEvent =
   | { type: "month"; perfect: boolean }
   | { type: "boost" }
   | { type: "fanfare" }
-  | { type: "door" };
+  | { type: "door" }
+  | { type: "shoot" }
+  | { type: "hit" }
+  | { type: "kill" }
+  | { type: "hurt" }
+  | { type: "knockout" }
+  | { type: "coin" }
+  | { type: "levelup" }
+  | { type: "job"; done: boolean }
+  | { type: "thunder" };
 
 /** 0 not played yet, 1 current, 2 finished, 3 finished with every cube, 4 not part of this run. */
 export type MonthState = 0 | 1 | 2 | 3 | 4;
 
 /** Things the player asked for with a key or button that the React layer has to act on. */
-export type GameRequest = { type: "menu" } | { type: "map" } | { type: "enter"; info: BuildingInfo } | { type: "profile"; login: string };
+export type GameRequest =
+  | { type: "menu" }
+  | { type: "map" }
+  | { type: "enter"; info: BuildingInfo }
+  | { type: "profile"; login: string }
+  | { type: "shop"; stall: StallInfo }
+  | { type: "photo" };
+
+/** What the sky is doing. "auto" follows the season of the month being played. */
+export type WeatherMode = "auto" | "clear" | "rain" | "storm" | "snow" | "fog";
+export const WEATHER_MODES: { id: WeatherMode; label: string }[] = [
+  { id: "auto", label: "Season" },
+  { id: "clear", label: "Clear" },
+  { id: "rain", label: "Rain" },
+  { id: "storm", label: "Storm" },
+  { id: "snow", label: "Snow" },
+  { id: "fog", label: "Fog" },
+];
+
+/** "auto" is day for light palettes and night for dark ones (how the game looked before the switch). */
+export type DayTime = "auto" | "day" | "sunset" | "night";
+export const DAY_TIMES: { id: DayTime; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "day", label: "Day" },
+  { id: "sunset", label: "Sunset" },
+  { id: "night", label: "Night" },
+];
+
+/** chai and snacks sell food, gear sells upgrades, jobs is the pull-request desk. */
+export type StallKind = "chai" | "snacks" | "gear" | "jobs";
+
+export type StallInfo = { id: string; kind: StallKind; name: string };
+
+/** A pull-request delivery in progress. */
+export type JobHud = {
+  /** e.g. "PR #482 · vercel/next.js" */
+  title: string;
+  sub: string;
+  reward: number;
+  /** Metres to the drop-off, and seconds left. */
+  distance: number;
+  timeLeft: number;
+};
 
 export type Talk = {
   /** Changes when a different passer-by is speaking. */
@@ -147,7 +199,24 @@ export type HudState = {
   talk: Talk | null;
   /** Title of a nearby region whose data is still downloading. */
   loading: string | null;
+  /** Label of the weather that is showing, e.g. "Monsoon" or "Storm". */
   weather: string;
+  weatherMode: WeatherMode;
+  dayTime: DayTime;
+  coins: number;
+  level: LevelInfo;
+  /** 0..1 */
+  health: number;
+  /** 0..1 zapper charge; a shot needs 0.2. */
+  charge: number;
+  /** Bugs within sight of the player. */
+  bugs: number;
+  /** 0..3: rises when the player knocks bystanders over, and brings linter drones. */
+  heat: number;
+  buffs: { id: BuffId; left: number }[];
+  /** A stall within reach (on foot or parked beside it). */
+  stall: StallInfo | null;
+  job: JobHud | null;
 };
 
 export type EngineOptions = {
@@ -157,6 +226,7 @@ export type EngineOptions = {
   world: WorldMap;
   data: WorldData;
   loadout: Loadout;
+  save: SaveStore;
   palette: Palette;
   fonts: CanvasFonts;
   login: string;

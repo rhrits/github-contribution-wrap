@@ -1,16 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { CARS, HAIR_COLORS, HAIR_STYLES, HATS, OUTFIT_COLORS, PAINTS, SKINS, type Character, type Loadout } from "@/game/loadout";
+import { levelOf, type SaveState } from "@/game/economy";
+import { CARS, HAIR_COLORS, HAIR_STYLES, HATS, OUTFIT_COLORS, PAINTS, SKINS, carOwned, carSpec, type CarId, type CarSpec, type Character, type Loadout } from "@/game/loadout";
+import own from "./garage.module.css";
 import styles from "./game.module.css";
 
 type Props = {
   loadout: Loadout;
   /** True before the first drive: the button starts the run instead of closing the panel. */
   first: boolean;
+  /** Wallet, XP and the cars bought so far. */
+  save: SaveState;
+  /** Called for every pick, owned or not, so the 3D scene can preview a locked car. */
   onChange: (loadout: Loadout) => void;
+  /** Buy the selected premium car. The `save` prop updates when it goes through. */
+  onBuy: (carId: CarId) => void;
   onClose: () => void;
 };
+
+const coins = (amount: number) => `${amount.toLocaleString("en-US")} ${amount === 1 ? "coin" : "coins"}`;
 
 const COLOR_NAMES: Record<string, string> = {
   "#ff5b23": "Ember orange",
@@ -83,11 +92,55 @@ function Bars({ label, value }: { label: string; value: number }) {
   );
 }
 
-/** Pick a car, its paint and the driver. The 3D scene behind the panel shows the choice live. */
-export function Garage({ loadout, first, onChange, onClose }: Props) {
+function CarCard({ car, selected, owned, level, onPick }: { car: CarSpec; selected: boolean; owned: boolean; level: number; onPick: () => void }) {
+  const premium = car.price > 0;
+  return (
+    <button type="button" className={`${styles.car} ${own.card}`} aria-pressed={selected} data-locked={!owned} onClick={onPick}>
+      <span className={own.cardHead}>
+        <b>{car.name}</b>
+        {premium ? (
+          owned ? (
+            <span className={`${own.tag} ${own.tagOwned}`}>Owned</span>
+          ) : (
+            <span className={own.tag}>
+              <i className={own.coin} aria-hidden="true" />
+              {car.price.toLocaleString("en-US")}
+            </span>
+          )
+        ) : null}
+      </span>
+      <span>{car.blurb}</span>
+      <span className={styles.barRow}>
+        <Bars label="Speed" value={car.stats.speed} />
+        <Bars label="Accel" value={car.stats.accel} />
+        <Bars label="Grip" value={car.stats.grip} />
+      </span>
+      {premium && !owned ? (
+        <span className={own.need} data-met={level >= car.level}>
+          <svg className={own.lock} viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 5V3.6a3 3 0 0 1 6 0V5h.6a.9.9 0 0 1 .9.9v4.2a.9.9 0 0 1-.9.9H2.4a.9.9 0 0 1-.9-.9V5.9a.9.9 0 0 1 .9-.9Zm1.4 0h3.2V3.6a1.6 1.6 0 0 0-3.2 0Z" fill="currentColor" />
+          </svg>
+          {level >= car.level ? `Level ${car.level} reached · ${coins(car.price)}` : `Needs level ${car.level} · ${coins(car.price)}`}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/**
+ * Pick a car, its paint and the driver. The 3D scene behind the panel shows the choice live. Premium
+ * cars can be looked at before they are bought, but not driven away.
+ */
+export function Garage({ loadout, first, save, onChange, onBuy, onClose }: Props) {
   const [tab, setTab] = useState<"car" | "driver">("car");
   const look = loadout.character;
   const setLook = (patch: Partial<Character>) => onChange({ ...loadout, character: { ...look, ...patch } });
+  const level = levelOf(save.xp);
+  const car = carSpec(loadout.car);
+  const owned = carOwned(car.id, save.owned);
+  const levelShort = level.level < car.level;
+  const coinsShort = Math.max(0, car.price - save.coins);
+  const leave = first ? "Hit the road" : "Done";
 
   return (
     <div className={styles.dock} role="dialog" aria-modal="true" aria-label="Garage">
@@ -97,7 +150,16 @@ export function Garage({ loadout, first, onChange, onClose }: Props) {
             <p className={styles.mono}>The garage · saved on this device</p>
             <h2>Pick your ride</h2>
           </div>
-          <div className={styles.tabs} role="tablist" aria-label="Garage sections">
+          <p className={own.wallet} aria-label={`Wallet: ${coins(save.coins)}. Level ${level.level}, ${level.title}.`}>
+            <span className={own.walletCoins}>
+              <i className={own.coin} aria-hidden="true" />
+              {save.coins.toLocaleString("en-US")}
+            </span>
+            <span className={own.walletLevel}>
+              Lv {level.level} · {level.title}
+            </span>
+          </p>
+          <div className={`${styles.tabs} ${own.tabs}`} role="tablist" aria-label="Garage sections">
             <button type="button" role="tab" aria-selected={tab === "car"} className={styles.tab} onClick={() => setTab("car")}>
               Car
             </button>
@@ -110,16 +172,15 @@ export function Garage({ loadout, first, onChange, onClose }: Props) {
           {tab === "car" ? (
             <>
               <div className={styles.cars}>
-                {CARS.map((car) => (
-                  <button key={car.id} type="button" className={styles.car} aria-pressed={loadout.car === car.id} onClick={() => onChange({ ...loadout, car: car.id })}>
-                    <b>{car.name}</b>
-                    <span>{car.blurb}</span>
-                    <span className={styles.barRow}>
-                      <Bars label="Speed" value={car.stats.speed} />
-                      <Bars label="Accel" value={car.stats.accel} />
-                      <Bars label="Grip" value={car.stats.grip} />
-                    </span>
-                  </button>
+                {CARS.map((spec) => (
+                  <CarCard
+                    key={spec.id}
+                    car={spec}
+                    selected={loadout.car === spec.id}
+                    owned={carOwned(spec.id, save.owned)}
+                    level={level.level}
+                    onPick={() => onChange({ ...loadout, car: spec.id })}
+                  />
                 ))}
               </div>
               <Swatches label="Paint" colors={PAINTS} value={loadout.paint} onPick={(paint) => onChange({ ...loadout, paint })} />
@@ -136,10 +197,26 @@ export function Garage({ loadout, first, onChange, onClose }: Props) {
             </>
           )}
         </div>
-        <div className={styles.actions}>
-          <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={onClose} autoFocus>
-            {first ? "Hit the road" : "Done"}
-          </button>
+        <div className={own.foot}>
+          {owned ? null : (
+            <p className={own.note} role="status">
+              {levelShort
+                ? `Unlocks at level ${car.level}; you are level ${level.level}. Zap bugs and deliver pull requests to level up.`
+                : coinsShort > 0
+                  ? `You are ${coins(coinsShort)} short. Every commit pays 10 coins.`
+                  : `Buy the ${car.name} to drive it away.`}
+            </p>
+          )}
+          <div className={styles.actions}>
+            {owned ? null : (
+              <button type="button" className={`${styles.btn} ${styles.primary}`} disabled={levelShort || coinsShort > 0} onClick={() => onBuy(car.id)}>
+                {levelShort ? `Reach level ${car.level}` : `Buy · ${coins(car.price)}`}
+              </button>
+            )}
+            <button type="button" className={`${styles.btn} ${owned ? styles.primary : own.quiet}`} disabled={!owned} onClick={onClose} autoFocus={owned}>
+              {leave}
+            </button>
+          </div>
         </div>
       </section>
     </div>

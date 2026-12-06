@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, Group, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from "three";
+import { CanvasTexture, Color, Group, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, MeshPhongMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from "three";
 import type { YearStats } from "@/lib/wrap/types";
 import { BLOCK_TILES, GROUND_PERIOD, PITCH, PITCH_TILES, ROAD_TILES } from "../layout";
 import { islandRect, type WorldMap } from "../world-map";
@@ -116,7 +116,17 @@ export function createGround(shared: Shared, year: YearStats, world: WorldMap, m
   }
 
   const group = new Group();
-  const streetMesh = new Mesh(streets.build(false), new MeshLambertMaterial({ map: texture }));
+  // Phong keeps a grazing-angle sheen even with black specular, so the highlight is scaled by a uniform:
+  // dry streets shade exactly like Lambert, and rain turns the gloss up.
+  const gloss = { value: 0 };
+  const streetMaterial = new MeshPhongMaterial({ map: texture, specular: 0x10131a, shininess: 70 });
+  streetMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.wetGloss = gloss;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "uniform float wetGloss;\n#include <common>")
+      .replace("reflectedLight.directSpecular +", "reflectedLight.directSpecular * wetGloss +");
+  };
+  const streetMesh = new Mesh(streets.build(false), streetMaterial);
   const decorMesh = new Mesh(decor.build(true), new MeshLambertMaterial({ vertexColors: true }));
   streetMesh.frustumCulled = false;
   decorMesh.frustumCulled = false;
@@ -149,7 +159,8 @@ export function createGround(shared: Shared, year: YearStats, world: WorldMap, m
   const SEA = 5000;
   const SEA_TILE = 46;
   waveTexture.repeat.set(SEA / SEA_TILE, SEA / SEA_TILE);
-  const sea = new Mesh(new PlaneGeometry(SEA, SEA), new MeshBasicMaterial({ map: waveTexture }));
+  // Lit, so the sea darkens with the sky at night and in storms; the tint keeps its daytime brightness.
+  const sea = new Mesh(new PlaneGeometry(SEA, SEA), new MeshLambertMaterial({ map: waveTexture, color: 0xcfcfcf }));
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -0.7;
   sea.frustumCulled = false;
@@ -164,5 +175,15 @@ export function createGround(shared: Shared, year: YearStats, world: WorldMap, m
     if (!reducedMotion) waveTexture.offset.set(time * 0.012, Math.sin(time * 0.35) * 0.02);
   };
 
-  return { group, update };
+  let wetness = 0;
+  /** Darker, glossier streets as rain soaks in. `amount` is 0 (dry) to 1 (soaked); cheap to call every frame. */
+  const setWet = (amount: number) => {
+    const next = Math.max(0, Math.min(1, amount));
+    if (Math.abs(next - wetness) < 0.004 && (next > 0 || wetness === 0)) return;
+    wetness = next;
+    streetMaterial.color.setRGB(1 - 0.36 * next, 1 - 0.33 * next, 1 - 0.26 * next);
+    gloss.value = next;
+  };
+
+  return { group, update, setWet };
 }

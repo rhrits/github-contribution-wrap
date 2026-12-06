@@ -1,6 +1,6 @@
 import { readJson, writeJson } from "./storage";
 
-export type CarId = "hatch" | "pickup" | "sports" | "van" | "scooter";
+export type CarId = "hatch" | "pickup" | "sports" | "van" | "scooter" | "bike" | "muscle" | "monster" | "super";
 
 export type CarSpec = {
   id: CarId;
@@ -23,18 +23,31 @@ export type CarSpec = {
   weight: number;
   /** 1..5 bars for the garage. */
   stats: { speed: number; accel: number; grip: number };
+  /** Coins to buy it in the garage; 0 for the cars everyone starts with. */
+  price: number;
+  /** Player level needed to buy it. */
+  level: number;
 };
 
 export const CARS: CarSpec[] = [
-  { id: "hatch", name: "Commit Hatch", blurb: "The all-rounder. Forgiving in corners.", topSpeed: 25, boostSpeed: 37, accel: 15, turn: 2.35, grip: 0.58, radius: 1.5, reach: 0, weight: 0.5, stats: { speed: 3, accel: 3, grip: 4 } },
-  { id: "pickup", name: "Merge Truck", blurb: "Heavy and steady. Shrugs off bumps.", topSpeed: 22, boostSpeed: 33, accel: 12, turn: 2, grip: 0.66, radius: 1.7, reach: 0.4, weight: 0.85, stats: { speed: 2, accel: 2, grip: 4 } },
-  { id: "sports", name: "Fast-Forward", blurb: "Quickest in a straight line. Twitchy at speed.", topSpeed: 31, boostSpeed: 43, accel: 20, turn: 2.2, grip: 0.42, radius: 1.5, reach: 0, weight: 0.4, stats: { speed: 5, accel: 4, grip: 2 } },
-  { id: "van", name: "Monorepo Van", blurb: "Slow, wide, and scoops cubes from further out.", topSpeed: 21, boostSpeed: 31, accel: 11, turn: 1.9, grip: 0.7, radius: 1.75, reach: 0.9, weight: 0.8, stats: { speed: 2, accel: 1, grip: 5 } },
-  { id: "scooter", name: "Hotfix Scooter", blurb: "Tiny and nimble. Turns on a coin, tops out early.", topSpeed: 19, boostSpeed: 30, accel: 22, turn: 3.2, grip: 0.8, radius: 0.9, reach: 0, weight: 0.3, stats: { speed: 1, accel: 5, grip: 5 } },
+  { id: "hatch", name: "Commit Hatch", blurb: "The all-rounder. Forgiving in corners.", topSpeed: 25, boostSpeed: 37, accel: 15, turn: 2.35, grip: 0.58, radius: 1.5, reach: 0, weight: 0.5, stats: { speed: 3, accel: 3, grip: 4 }, price: 0, level: 1 },
+  { id: "pickup", name: "Merge Truck", blurb: "Heavy and steady. Shrugs off bumps.", topSpeed: 22, boostSpeed: 33, accel: 12, turn: 2, grip: 0.66, radius: 1.7, reach: 0.4, weight: 0.85, stats: { speed: 2, accel: 2, grip: 4 }, price: 0, level: 1 },
+  { id: "sports", name: "Fast-Forward", blurb: "Quickest in a straight line. Twitchy at speed.", topSpeed: 31, boostSpeed: 43, accel: 20, turn: 2.2, grip: 0.42, radius: 1.5, reach: 0, weight: 0.4, stats: { speed: 5, accel: 4, grip: 2 }, price: 0, level: 1 },
+  { id: "van", name: "Monorepo Van", blurb: "Slow, wide, and scoops cubes from further out.", topSpeed: 21, boostSpeed: 31, accel: 11, turn: 1.9, grip: 0.7, radius: 1.75, reach: 0.9, weight: 0.8, stats: { speed: 2, accel: 1, grip: 5 }, price: 0, level: 1 },
+  { id: "scooter", name: "Hotfix Scooter", blurb: "Tiny and nimble. Turns on a coin, tops out early.", topSpeed: 19, boostSpeed: 30, accel: 22, turn: 3.2, grip: 0.8, radius: 0.9, reach: 0, weight: 0.3, stats: { speed: 1, accel: 5, grip: 5 }, price: 0, level: 1 },
+  { id: "bike", name: "Rebase Racer", blurb: "A motorbike that threads any gap. Quick off the line, light in a bump.", topSpeed: 29, boostSpeed: 41, accel: 24, turn: 2.9, grip: 0.62, radius: 0.95, reach: 0, weight: 0.3, stats: { speed: 4, accel: 5, grip: 3 }, price: 180, level: 2 },
+  { id: "muscle", name: "Force Push", blurb: "Big engine, long bonnet. Fast and heavy, wide in the corners.", topSpeed: 30, boostSpeed: 44, accel: 19, turn: 2.1, grip: 0.5, radius: 1.6, reach: 0.1, weight: 0.7, stats: { speed: 4, accel: 4, grip: 3 }, price: 320, level: 3 },
+  { id: "monster", name: "The Monolith", blurb: "Giant wheels. Nothing slows it down and it scoops cubes from far out.", topSpeed: 24, boostSpeed: 36, accel: 14, turn: 2, grip: 0.74, radius: 1.95, reach: 1.1, weight: 0.97, stats: { speed: 3, accel: 3, grip: 5 }, price: 480, level: 5 },
+  { id: "super", name: "Zero Downtime", blurb: "The fastest thing on the islands, and it still holds the road.", topSpeed: 35, boostSpeed: 48, accel: 23, turn: 2.4, grip: 0.6, radius: 1.5, reach: 0, weight: 0.45, stats: { speed: 5, accel: 5, grip: 4 }, price: 750, level: 6 },
 ];
 
 export function carSpec(id: CarId): CarSpec {
   return CARS.find((car) => car.id === id) ?? CARS[0];
+}
+
+/** Free cars are always owned; a premium car is owned once `owned` holds `"car:" + id`. */
+export function carOwned(id: CarId, owned: string[]): boolean {
+  return carSpec(id).price <= 0 || owned.includes(`car:${id}`);
 }
 
 export const PAINTS = ["#ff5b23", "#ffd23f", "#2f9e6b", "#3b7de0", "#b06ad8", "#ff6fb5", "#f3ecdd", "#262633"];

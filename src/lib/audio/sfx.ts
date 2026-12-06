@@ -4,7 +4,7 @@ import { mtof } from "./synth";
 /** Key the effects are pitched to: the playing score's tonic and pentatonic. */
 export type Tuning = { rootPc: number; pentatonic: number[] };
 
-export type SfxKind = "pickup" | "combo" | "miss" | "gate" | "boost" | "fanfare" | "tap";
+export type SfxKind = "pickup" | "combo" | "miss" | "gate" | "boost" | "fanfare" | "tap" | "zap" | "splat" | "coin" | "thunder" | "ouch";
 
 /** Pentatonic ladder from around C5 upward. */
 function degree(tuning: Tuning, i: number) {
@@ -119,6 +119,32 @@ export function playSfx(ctx: BaseAudioContext, out: AudioNode, tuning: Tuning, k
     }
     case "tap": {
       tone(ctx, out, deg(4) + 12, t, { type: "sine", vel: 0.1, dur: 0.035, bend: -5 });
+      break;
+    }
+    case "zap": {
+      tone(ctx, out, deg(6) + 12, t, { type: "sawtooth", vel: 0.07, dur: 0.09, bend: -26 });
+      tone(ctx, out, deg(4), t, { type: "square", vel: 0.05, dur: 0.07, bend: -19 });
+      break;
+    }
+    case "splat": {
+      whoosh(ctx, out, t, 0.14, 2600, 300, 0.2);
+      tone(ctx, out, deg(0) - 12, t, { type: "sine", vel: 0.22, dur: 0.1, bend: -12 });
+      tone(ctx, out, deg(3), t + 0.07, { type: "sine", fm: 2, vel: 0.16, dur: 0.16 });
+      break;
+    }
+    case "coin": {
+      tone(ctx, out, deg(4) + 12, t, { type: "square", vel: 0.06, dur: 0.05 });
+      tone(ctx, out, deg(7) + 12, t + 0.06, { type: "square", vel: 0.07, dur: 0.22 });
+      break;
+    }
+    case "thunder": {
+      whoosh(ctx, out, t, 1.5, 420, 60, 0.4);
+      tone(ctx, out, degree(tuning, 0) - 43, t + 0.04, { type: "sine", vel: 0.38, dur: 1.1, bend: -6 });
+      break;
+    }
+    case "ouch": {
+      tone(ctx, out, degree(tuning, 0) - 15, t, { type: "square", vel: 0.11, dur: 0.12, bend: -9 });
+      whoosh(ctx, out, t, 0.1, 900, 240, 0.12);
       break;
     }
   }

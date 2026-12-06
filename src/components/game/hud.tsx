@@ -1,15 +1,43 @@
 "use client";
 
-import { DoorOpen, ExternalLink, Footprints, Map as MapIcon, Newspaper, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import {
+  Brain,
+  Bug,
+  CalendarDays,
+  Camera,
+  Coffee,
+  DoorOpen,
+  ExternalLink,
+  Footprints,
+  GitPullRequest,
+  Heart,
+  Map as MapIcon,
+  Megaphone,
+  Newspaper,
+  Package,
+  Pause,
+  Play,
+  Sparkles,
+  Star,
+  Utensils,
+  Volume2,
+  VolumeX,
+  Wrench,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { Palette } from "@/engine/palettes";
-import { MONTH_LABEL, MONTH_SHORT } from "@/lib/wrap/stats";
+import { MONTH_SHORT } from "@/lib/wrap/stats";
 import { formatCount, urlOf } from "@/game/city-data";
+import type { BuffId, LevelInfo, StreetEvent } from "@/game/economy";
 import { PITCH, ROAD } from "@/game/layout";
-import type { BuildingInfo, HudState } from "@/game/types";
+import type { BuildingInfo, DayTime, HudState, StallKind, WeatherMode } from "@/game/types";
 import { islandRect, regionRect, type WorldMap } from "@/game/world-map";
 import styles from "./game.module.css";
 import { TouchControls, type DriveControls } from "./touch-controls";
+import { WeatherSwitch } from "./weather-switch";
 
 type Props = {
   hud: HudState;
@@ -25,7 +53,95 @@ type Props = {
   onEnter: () => void;
   onFoot: () => void;
   onMap: () => void;
+  /** Zapper (on foot). */
+  onFire: () => void;
+  onTaunt: () => void;
+  onPhoto: () => void;
+  /** Opens the stall in `hud.stall`. */
+  onShop: () => void;
+  onWeather: (mode: WeatherMode) => void;
+  onDayTime: (time: DayTime) => void;
+  /** Today's street event. */
+  event: StreetEvent;
 };
+
+const STALL_ACTION: Record<StallKind, { label: string; icon: LucideIcon }> = {
+  chai: { label: "Buy chai", icon: Coffee },
+  snacks: { label: "Buy snacks", icon: Utensils },
+  gear: { label: "Gear shop", icon: Wrench },
+  jobs: { label: "PR desk", icon: GitPullRequest },
+};
+
+const BUFF: Record<BuffId, { label: string; icon: LucideIcon }> = {
+  espresso: { label: "Espresso rush", icon: Coffee },
+  focus: { label: "Focus", icon: Brain },
+};
+
+const HEAT_STEPS = [1, 2, 3];
+const SHOT = 0.2;
+
+function clamp01(value: number) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+}
+
+function clock(seconds: number) {
+  const whole = Math.max(0, Math.ceil(Number.isFinite(seconds) ? seconds : 0));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+function metres(distance: number) {
+  const whole = Math.max(0, Math.round(distance));
+  return whole >= 1000 ? `${(whole / 1000).toFixed(1)} km` : `${whole} m`;
+}
+
+/** The game's coin: a struck brass disc. */
+export function Coin({ size = 16 }: { size?: number }) {
+  return (
+    <svg className={styles.coin} viewBox="0 0 20 20" width={size} height={size} aria-hidden>
+      <circle cx="10" cy="10" r="8.6" fill="#ffc93f" stroke="#1f1a2e" strokeWidth="1.6" />
+      <circle cx="10" cy="10" r="5.2" fill="none" stroke="#a8650a" strokeWidth="1.1" />
+      <path d="M10 7.4v5.2" stroke="#a8650a" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Coins and level on one paper plate. The coin count bumps and shows what changed. */
+function Wallet({ coins, level }: { coins: number; level: LevelInfo }) {
+  const [seen, setSeen] = useState(coins);
+  const [delta, setDelta] = useState<{ id: number; amount: number } | null>(null);
+  if (coins !== seen) {
+    setSeen(coins);
+    setDelta({ id: (delta?.id ?? 0) + 1, amount: coins - seen });
+  }
+  const share = level.need > 0 ? clamp01(level.into / level.need) : 0;
+  return (
+    <div className={styles.wallet} role="status" aria-label={`${coins} coins. Level ${level.level}, ${level.title}, ${level.into} of ${level.need} XP`}>
+      <span className={styles.coins}>
+        <Coin size={18} />
+        <b key={`coins-${delta?.id ?? 0}`} className={delta ? styles.coinBump : undefined}>
+          {coins.toLocaleString("en-US")}
+        </b>
+        {delta ? (
+          <i key={`delta-${delta.id}`} className={styles.coinDelta} data-loss={delta.amount < 0} aria-hidden>
+            {delta.amount > 0 ? "+" : "−"}
+            {Math.abs(delta.amount).toLocaleString("en-US")}
+          </i>
+        ) : null}
+      </span>
+      <span className={styles.level}>
+        <b key={level.level} className={styles.levelBadge}>
+          {level.level}
+        </b>
+        <span className={styles.levelText}>
+          <span className={styles.mono}>{level.title}</span>
+          <span className={styles.xp}>
+            <i style={{ width: `${share * 100}%` }} />
+          </span>
+        </span>
+      </span>
+    </div>
+  );
+}
 
 const MAP_W = 108;
 const MAP_H = 81;
@@ -172,92 +288,204 @@ function BuildingCard({ info, onClose, onEnter }: { info: BuildingInfo; onClose:
   );
 }
 
-export function Hud({ hud, world, palette, coarse, muted, controls, onPause, onMute, onSkip, onDismissCard, onEnter, onFoot, onMap }: Props) {
+export function Hud({
+  hud,
+  world,
+  palette,
+  coarse,
+  muted,
+  controls,
+  onPause,
+  onMute,
+  onSkip,
+  onDismissCard,
+  onEnter,
+  onFoot,
+  onMap,
+  onFire,
+  onTaunt,
+  onPhoto,
+  onShop,
+  onWeather,
+  onDayTime,
+  event,
+}: Props) {
   const mission = hud.phase === "mission";
   const seconds = hud.timeLeft === null ? 0 : Math.ceil(hud.timeLeft);
   const urgent = mission && seconds <= 8;
   const share = hud.monthTotal > 0 ? hud.monthCollected / hud.monthTotal : 0;
   const footLabel = hud.onFoot ? (hud.nearCar ? "Get in" : "Find car") : "Step out";
   const canEnter = hud.nearby !== null || (hud.talk?.login ?? null) !== null;
+  const health = clamp01(hud.health);
+  const charge = clamp01(hud.charge);
+  const heat = Math.max(0, Math.min(3, Math.ceil(hud.heat)));
+  const job = hud.job;
+  const stall = hud.stall ? STALL_ACTION[hud.stall.kind] : null;
+  const StallIcon = stall?.icon;
+  const quiet = event.id === "none";
+
+  // A mouse click leaves focus on the button, and Space (boost, zap) would press it again.
+  const releaseFocus = (click: ReactMouseEvent<HTMLDivElement>) => {
+    if (click.detail > 0 && click.target instanceof Element) click.target.closest("button")?.blur();
+  };
 
   return (
-    <div className={styles.layer}>
-      <div className={styles.top}>
-        <div className={`${styles.chip} ${styles.mission} ${urgent ? styles.urgent : ""}`} role="status">
-          <span className={styles.mono}>
-            {MONTH_LABEL[hud.month]} · {hud.weather}
-          </span>
-          {mission ? (
-            <>
+    <div className={styles.layer} onClickCapture={releaseFocus}>
+      <div className={styles.hudGrid}>
+        <div className={styles.hudLeft} data-job={job !== null}>
+          <div className={`${styles.chip} ${styles.mission} ${urgent ? styles.urgent : ""}`} role="status">
+            <span className={styles.mono}>
+              {MONTH_SHORT[hud.month]} · {hud.weather}
+            </span>
+            {mission ? (
+              <>
+                <strong>
+                  {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+                  <small>
+                    {hud.monthCollected}/{hud.monthTotal} days
+                  </small>
+                </strong>
+                <div className={styles.bar}>
+                  <i style={{ width: `${clamp01(share) * 100}%` }} />
+                </div>
+              </>
+            ) : hud.phase === "roam" ? (
               <strong>
-                {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
-                <small>
-                  {hud.monthCollected}/{hud.monthTotal} days
-                </small>
+                {metres(hud.targetDistance)}
+                <small>{job ? "to the drop-off" : "to the gate"}</small>
               </strong>
-              <div className={styles.bar}>
-                <i style={{ width: `${share * 100}%` }} />
-              </div>
-            </>
-          ) : hud.phase === "roam" ? (
-            <strong>
-              {hud.targetDistance} m<small>to the gate</small>
-            </strong>
-          ) : (
-            <strong>Year done</strong>
-          )}
-          <span className={`${styles.mono} ${styles.district}`}>{hud.district}</span>
-        </div>
-        <div className={styles.buttons}>
-          <button type="button" className={styles.iconBtn} onClick={onPause} aria-label={hud.paused ? "Resume" : "Pause and menu"}>
-            {hud.paused ? <Play size={18} aria-hidden /> : <Pause size={18} aria-hidden />}
-          </button>
-          <button type="button" className={styles.iconBtn} onClick={onMute} aria-label={muted ? "Sound on" : "Mute"} aria-pressed={muted}>
-            {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
-          </button>
-        </div>
-        <div className={styles.scoreBox}>
-          <span className={styles.score} aria-label={`Score ${hud.score}`}>
-            {hud.score.toLocaleString("en-US")}
-          </span>
-          <span key={hud.multiplier} className={`${styles.mult} ${hud.multiplier > 1 ? styles.multPop : ""}`}>
-            ×{hud.multiplier}
-            <i style={{ width: `${hud.combo * 100}%` }} />
-          </span>
-        </div>
-      </div>
+            ) : (
+              <strong>Year done</strong>
+            )}
+            <span className={`${styles.mono} ${styles.district}`}>{hud.district}</span>
+          </div>
 
-      <div className={styles.second}>
-        <button type="button" className={`${styles.glass} ${styles.map}`} onClick={onMap} aria-label={`Open the world map. You are in ${hud.district}, ${hud.island}`}>
-          <Radar hud={hud} world={world} palette={palette} />
-          <span className={styles.pips} aria-hidden>
-            {hud.monthStates.map((state, month) => (
-              <i key={MONTH_SHORT[month]} data-state={state} />
-            ))}
+          <button type="button" className={`${styles.glass} ${styles.map}`} onClick={onMap} aria-label={`Open the world map. You are in ${hud.district}, ${hud.island}`}>
+            <Radar hud={hud} world={world} palette={palette} />
+            <span className={styles.pips} aria-hidden>
+              {hud.monthStates.map((state, month) => (
+                <i key={MONTH_SHORT[month]} data-state={state} />
+              ))}
+            </span>
+            <span className={`${styles.mono} ${styles.mapLabel}`}>{hud.loading ? `Loading ${hud.loading}…` : hud.island}</span>
+          </button>
+
+          {job ? (
+            <div className={styles.job} role="status" aria-label={`Delivery: ${job.title}. ${metres(job.distance)} to go, ${clock(job.timeLeft)} left, pays ${job.reward} coins`}>
+              <span className={`${styles.mono} ${styles.jobTitle}`}>
+                <Package size={12} aria-hidden />
+                <span>{job.title}</span>
+              </span>
+              {job.sub ? <span className={styles.jobSub}>{job.sub}</span> : null}
+              <span className={styles.jobStats}>
+                <b>{metres(job.distance)}</b>
+                <b data-urgent={job.timeLeft <= 10}>{clock(job.timeLeft)}</b>
+                <b>
+                  <Coin size={13} />
+                  {job.reward}
+                </b>
+              </span>
+            </div>
+          ) : null}
+
+          <span className={`${styles.eventChip} ${styles.mono}`} data-quiet={quiet} title={event.blurb} aria-label={`Today's street event: ${event.title}. ${event.blurb}`}>
+            {quiet ? <CalendarDays size={12} aria-hidden /> : <Sparkles size={12} aria-hidden />}
+            <span>{event.title}</span>
           </span>
-          <span className={`${styles.mono} ${styles.mapLabel}`}>{hud.island}</span>
-        </button>
-        <div className={styles.sideStack}>
+        </div>
+
+        <div className={styles.hudRight}>
+          <Wallet coins={hud.coins} level={hud.level} />
+
+          <div className={styles.buttons}>
+            <button type="button" className={styles.iconBtn} onClick={onPause} aria-label={hud.paused ? "Resume" : "Pause and menu"}>
+              {hud.paused ? <Play size={18} aria-hidden /> : <Pause size={18} aria-hidden />}
+            </button>
+            <button type="button" className={styles.iconBtn} onClick={onMute} aria-label={muted ? "Sound on" : "Mute"} aria-pressed={muted}>
+              {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
+            </button>
+            <WeatherSwitch mode={hud.weatherMode} time={hud.dayTime} label={hud.weather} onMode={onWeather} onTime={onDayTime} />
+            <button type="button" className={styles.iconBtn} onClick={onPhoto} aria-label="Take a photo">
+              <Camera size={18} aria-hidden />
+            </button>
+          </div>
+
+          <div className={styles.vitals}>
+            <div className={`${styles.meter} ${styles.health} ${health < 0.3 ? styles.healthLow : ""}`} role="meter" aria-label="Health" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(health * 100)}>
+              <Heart size={13} aria-hidden />
+              <span className={styles.meterTrack}>
+                <i style={{ width: `${health * 100}%` }} />
+              </span>
+            </div>
+            {hud.onFoot ? (
+              <div className={`${styles.meter} ${styles.charge}`} role="meter" aria-label="Zapper charge" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(charge * 100)}>
+                <Zap size={13} aria-hidden />
+                <span className={`${styles.meterTrack} ${styles.meterCells}`}>
+                  <i style={{ width: `${charge * 100}%` }} />
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {heat > 0 || hud.bugs > 0 || hud.buffs.length > 0 ? (
+            <div className={styles.statusRow}>
+              {heat > 0 ? (
+                <span className={`${styles.pill} ${styles.heat}`} role="status" aria-label={`Heat ${heat} of 3`}>
+                  {HEAT_STEPS.map((step) => (
+                    <Star key={step} size={12} data-on={step <= heat} aria-hidden />
+                  ))}
+                </span>
+              ) : null}
+              {hud.bugs > 0 ? (
+                <span className={`${styles.pill} ${styles.bugs}`} aria-label={`${hud.bugs} bugs nearby`}>
+                  <Bug size={12} aria-hidden />
+                  {hud.bugs}
+                </span>
+              ) : null}
+              {hud.buffs.map((buff) => {
+                const meta = BUFF[buff.id];
+                const BuffIcon = meta?.icon ?? Sparkles;
+                return (
+                  <span key={buff.id} className={`${styles.pill} ${styles.buff}`} aria-label={`${meta?.label ?? buff.id}, ${clock(buff.left)} left`}>
+                    <BuffIcon size={12} aria-hidden />
+                    {clock(buff.left)}
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className={styles.scoreBox}>
+            <span className={styles.score} aria-label={`Score ${hud.score}`}>
+              {hud.score.toLocaleString("en-US")}
+            </span>
+            <span key={hud.multiplier} className={`${styles.mult} ${hud.multiplier > 1 ? styles.multPop : ""}`}>
+              ×{hud.multiplier}
+              <i style={{ width: `${clamp01(hud.combo) * 100}%` }} />
+            </span>
+          </div>
+
           <button type="button" className={`${styles.btn} ${styles.ghost} ${styles.skip}`} onClick={onSkip}>
             Skip to my wrap
           </button>
-          {hud.loading ? <span className={`${styles.chip} ${styles.mono} ${styles.loadingChip}`}>Loading {hud.loading}…</span> : null}
         </div>
-      </div>
 
-      {hud.nearby ? <BuildingCard key={hud.nearby.id} info={hud.nearby} onClose={onDismissCard} onEnter={onEnter} /> : null}
+        <div className={styles.hudCentre}>
+          {hud.nearby ? <BuildingCard key={hud.nearby.id} info={hud.nearby} onClose={onDismissCard} onEnter={onEnter} /> : null}
 
-      {hud.talk ? (
-        <div key={hud.talk.id} className={styles.talk} role="status">
-          <span className={styles.mono}>{hud.talk.login ? `@${hud.talk.login}` : "Passer-by"}</span>
-          <p>{hud.talk.line}</p>
-          {hud.talk.login ? (
-            <button type="button" className={styles.enter} onClick={onEnter}>
-              Visit profile
-            </button>
+          {hud.talk ? (
+            <div key={hud.talk.id} className={styles.talk} role="status">
+              <span className={styles.mono}>{hud.talk.login ? `@${hud.talk.login}` : "Passer-by"}</span>
+              <p>{hud.talk.line}</p>
+              {hud.talk.login ? (
+                <button type="button" className={styles.enter} onClick={onEnter}>
+                  Visit profile
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
-      ) : null}
+      </div>
 
       {hud.toast ? (
         <div key={`toast-${hud.toast.id}`} className={styles.toast} aria-live="polite">
@@ -273,20 +501,32 @@ export function Hud({ hud, world, palette, coarse, muted, controls, onPause, onM
             <span>Enter</span>
           </button>
         ) : null}
+        {stall && StallIcon && hud.stall ? (
+          <button type="button" className={`${styles.action} ${styles.actionHot}`} onClick={onShop} aria-label={`${stall.label} at ${hud.stall.name}`}>
+            <StallIcon size={18} aria-hidden />
+            <span>{stall.label}</span>
+          </button>
+        ) : null}
+        {hud.onFoot ? (
+          <button type="button" className={styles.action} onClick={onTaunt} aria-label="Taunt">
+            <Megaphone size={18} aria-hidden />
+            <span>Taunt</span>
+          </button>
+        ) : null}
         {hud.phase !== "done" ? (
           <button type="button" className={styles.action} onClick={onFoot} aria-label={hud.onFoot ? (hud.nearCar ? "Get back in the car" : "Where is my car?") : "Step out of the car"}>
             <Footprints size={18} aria-hidden />
             <span>{footLabel}</span>
           </button>
         ) : null}
-        <button type="button" className={styles.action} onClick={onMap} aria-label="World map">
+        <button type="button" className={`${styles.action} ${styles.actionMap}`} onClick={onMap} aria-label="World map">
           <MapIcon size={18} aria-hidden />
           <span>Map</span>
         </button>
       </div>
 
       {coarse ? (
-        <TouchControls controls={controls} boost={hud.boost} boosting={hud.boosting} onFoot={hud.onFoot} />
+        <TouchControls controls={controls} boost={hud.boost} boosting={hud.boosting} charge={charge} onFoot={hud.onFoot} />
       ) : (
         <div className={styles.bottom}>
           <div className={styles.status}>
@@ -295,10 +535,30 @@ export function Hud({ hud, world, palette, coarse, muted, controls, onPause, onM
               <small>KM/H</small>
             </span>
             <span className={`${styles.mono} ${styles.hint}`}>
-              {hud.onFoot ? "WASD walk · Shift run · Enter a door · F back in the car · M map" : "WASD drive · Space boost · Enter a building · F step out · M map · Esc menu"}
+              {hud.onFoot ? (
+                "WASD walk · Shift run · Space zap · Q taunt · E shop/enter · F car"
+              ) : (
+                <>
+                  WASD drive · Space boost · Enter a building · F step out · M map · Esc menu
+                  <br />V weather · N time · C photo
+                </>
+              )}
             </span>
           </div>
-          {hud.onFoot ? null : (
+          {hud.onFoot ? (
+            <button
+              type="button"
+              className={`${styles.flare} ${styles.zap} ${charge >= SHOT ? styles.zapReady : ""}`}
+              style={{ ["--fill" as string]: String(charge) }}
+              onClick={onFire}
+              aria-label="Fire the zapper"
+            >
+              <span>
+                <b>Zap</b>
+                {charge >= SHOT ? "Space" : `${Math.round(charge * 100)}%`}
+              </span>
+            </button>
+          ) : (
             <button
               type="button"
               className={`${styles.flare} ${hud.boost >= 1 / 3 && !hud.boosting ? styles.flareReady : ""}`}

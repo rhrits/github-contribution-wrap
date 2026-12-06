@@ -25,6 +25,11 @@ export interface AudioController {
     boost(): void;
     fanfare(): void;
     tap(): void;
+    zap(): void;
+    splat(): void;
+    coin(): void;
+    thunder(): void;
+    ouch(): void;
   };
 }
 
@@ -43,6 +48,11 @@ const SFX_GAP: Record<SfxKind, number> = {
   boost: 0.25,
   fanfare: 1,
   tap: 0.03,
+  zap: 0.05,
+  splat: 0.08,
+  coin: 0.2,
+  thunder: 1.5,
+  ouch: 0.25,
 };
 
 type Playback = {
@@ -86,6 +96,11 @@ class WebAudioController implements AudioController {
     boost: () => this.fire("boost"),
     fanfare: () => this.fire("fanfare"),
     tap: () => this.fire("tap"),
+    zap: () => this.fire("zap"),
+    splat: () => this.fire("splat"),
+    coin: () => this.fire("coin"),
+    thunder: () => this.fire("thunder"),
+    ouch: () => this.fire("ouch"),
   };
 
   async unlock(): Promise<void> {

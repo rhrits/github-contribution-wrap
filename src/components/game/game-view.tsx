@@ -6,12 +6,13 @@ import { composeScore, getAudio } from "@/lib/audio";
 import { CANVAS_FONTS } from "@/lib/fonts";
 import type { YearStats } from "@/lib/wrap/types";
 import { fetchPulse } from "@/game/api";
+import { saveStore, streetEvent, type Item, type PayReport } from "@/game/economy";
 import { GameEngine } from "@/game/engine";
-import { loadLoadout, saveLoadout, type Loadout } from "@/game/loadout";
+import { DEFAULT_LOADOUT, carOwned, carSpec, loadLoadout, saveLoadout, type CarId, type Loadout } from "@/game/loadout";
 import { buildPlan } from "@/game/plan";
 import { detectTier, prefersReducedMotion } from "@/game/quality";
 import { getSaved, getSavedServer, subscribeSaved, type Place } from "@/game/storage";
-import type { GameEvent, GameRequest, HudState, RunResult } from "@/game/types";
+import type { GameEvent, GameRequest, HudState, RunResult, StallInfo } from "@/game/types";
 import { WorldData, type SearchHit } from "@/game/world-data";
 import { WorldMap } from "@/game/world-map";
 import { Directory } from "./directory";
@@ -19,8 +20,11 @@ import { Garage } from "./garage";
 import { Hud } from "./hud";
 import { Lobby } from "./lobby";
 import { NewsBoard, pulseHeadlines } from "./news-board";
+import { Payday } from "./payday";
+import { PhotoCard } from "./photo";
 import { RunSummary } from "./run-summary";
 import { SavedPlaces } from "./saved-places";
+import { Shop } from "./shop";
 import type { DriveControls } from "./touch-controls";
 import { WorldMapView } from "./world-map";
 import styles from "./game.module.css";
@@ -67,6 +71,32 @@ function playSfx(event: GameEvent) {
     case "door":
       sfx.tap();
       break;
+    case "shoot":
+      sfx.zap();
+      break;
+    case "hit":
+      sfx.tap();
+      break;
+    case "kill":
+      sfx.splat();
+      break;
+    case "hurt":
+    case "knockout":
+      sfx.ouch();
+      break;
+    case "coin":
+      sfx.coin();
+      break;
+    case "levelup":
+      sfx.fanfare();
+      break;
+    case "job":
+      if (event.done) sfx.combo(8);
+      else sfx.gate();
+      break;
+    case "thunder":
+      sfx.thunder();
+      break;
     default:
       break;
   }
@@ -76,7 +106,10 @@ const audioSubscribe = (listener: () => void) => getAudio().subscribe(listener);
 const audioMuted = () => getAudio().isMuted();
 const audioMutedServer = () => false;
 
-type Modal = "pause" | "garage" | "map" | "directory" | "news" | "saved" | "lobby";
+type Modal = "pause" | "garage" | "map" | "directory" | "news" | "saved" | "lobby" | "shop" | "photo";
+
+/** Logins whose payday has been shown since the page loaded, so "Run again" does not show it twice. */
+const paydayShown = new Set<string>();
 /** What is open, and what closing it goes back to (the pause menu, or straight back to the street). */
 type Screen = { modal: Modal; from: "pause" | "game" };
 
@@ -97,6 +130,13 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
   const [screen, setScreen] = useState<Screen | null>({ modal: "garage", from: "game" });
   const [started, setStarted] = useState(false);
   const [lobby, setLobby] = useState<Place[]>([]);
+  const [stall, setStall] = useState<StallInfo | null>(null);
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [pay, setPay] = useState<PayReport | null>(null);
+  const [today] = useState(() => new Date());
+  const event = useMemo(() => streetEvent(today), [today]);
+  const store = useMemo(() => saveStore(run.login), [run.login]);
+  const save = useSyncExternalStore(store.subscribe, store.get, store.get);
   const muted = useSyncExternalStore(audioSubscribe, audioMuted, audioMutedServer);
   const saved = useSyncExternalStore(subscribeSaved, getSaved, getSavedServer);
   const loadoutRef = useRef(loadout);
@@ -105,6 +145,15 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
   useEffect(() => {
     screenRef.current = screen;
   }, [screen]);
+
+  // Commits made since the last visit are cashed in when the game opens.
+  useEffect(() => {
+    const key = run.login.toLowerCase();
+    const report = store.payday(run.year);
+    const seen = paydayShown.has(key);
+    paydayShown.add(key);
+    if (!seen || report.coins > 0) queueMicrotask(() => setPay(report));
+  }, [run, store]);
 
   useEffect(() => {
     let live = true;
@@ -121,9 +170,32 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
     setScreen((current) => ({ modal: "lobby", from: from ?? (current ? current.from : "game") }));
   }, []);
 
+  const changeLoadout = useCallback((next: Loadout) => {
+    loadoutRef.current = next;
+    setLoadout(next);
+    saveLoadout(next);
+    engineRef.current?.setLoadout(next);
+  }, []);
+
   const closeScreen = useCallback(() => {
+    // A premium car can be looked at in the garage, but not driven away before it is bought.
+    if (screenRef.current?.modal === "garage" && !carOwned(loadoutRef.current.car, store.get().owned)) {
+      changeLoadout({ ...loadoutRef.current, car: DEFAULT_LOADOUT.car });
+    }
     setScreen((current) => (!current || current.modal === "pause" || current.from === "game" ? null : { modal: "pause", from: "game" }));
     setLobby([]);
+    setStall(null);
+    setPhoto(null);
+  }, [changeLoadout, store]);
+
+  const takePhoto = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    void engine.snapshot().then((blob) => {
+      if (!blob) return;
+      setPhoto(blob);
+      setScreen((current) => ({ modal: "photo", from: current?.modal === "pause" ? "pause" : "game" }));
+    });
   }, []);
 
   // The engine reports keys and taps it cannot act on itself; the ref keeps the handler current.
@@ -138,6 +210,11 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
         return;
       } else if (request.type === "map") {
         setScreen({ modal: "map", from: "game" });
+      } else if (request.type === "shop") {
+        setStall(request.stall);
+        setScreen({ modal: "shop", from: "game" });
+      } else if (request.type === "photo") {
+        takePhoto();
       } else if (request.type === "profile") {
         openLobby({ kind: "user", name: request.login }, "game");
       } else if (request.info.entry) {
@@ -146,7 +223,7 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
         setScreen({ modal: "news", from: "game" });
       }
     },
-    [closeScreen, openLobby, started],
+    [closeScreen, openLobby, started, takePhoto],
   );
   const requestRef = useRef(onRequest);
   useEffect(() => {
@@ -165,6 +242,7 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
         world: universe.world,
         data: universe.data,
         loadout: loadoutRef.current,
+        save: store,
         palette: run.palette,
         fonts: CANVAS_FONTS,
         login: run.login,
@@ -201,7 +279,7 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
       engine.dispose();
       engineRef.current = null;
     };
-  }, [run, universe]);
+  }, [run, universe, store]);
 
   const ready = hud !== null;
   // One place decides whether the engine simulates: any overlay pauses it; the garage keeps it drawing.
@@ -212,11 +290,30 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
     engine.setPaused(screen !== null);
   }, [screen, ready]);
 
-  const changeLoadout = useCallback((next: Loadout) => {
-    loadoutRef.current = next;
-    setLoadout(next);
-    saveLoadout(next);
-    engineRef.current?.setLoadout(next);
+  const buy = useCallback(
+    (item: Item) => {
+      if (!store.buy(item, today)) return;
+      getAudio().sfx.coin();
+      engineRef.current?.applyItem(item);
+    },
+    [store, today],
+  );
+
+  const buyCar = useCallback(
+    (id: CarId) => {
+      const spec = carSpec(id);
+      if (store.buy({ id: `car:${id}`, kind: "car", name: spec.name, blurb: spec.blurb, price: spec.price, level: spec.level, effect: { type: "none" }, stall: "garage" }, today)) getAudio().sfx.fanfare();
+    },
+    [store, today],
+  );
+
+  const takeJob = useCallback(() => {
+    engineRef.current?.takeJob();
+    closeScreen();
+  }, [closeScreen]);
+
+  const openShop = useCallback(() => {
+    engineRef.current?.interact();
   }, []);
 
   const skip = useCallback(() => {
@@ -247,6 +344,7 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
       steer: (value) => engineRef.current?.setTouchSteer(value),
       pedal: (which, down) => engineRef.current?.setTouchPedal(which, down),
       boost: () => engineRef.current?.requestBoost(),
+      fire: (down) => engineRef.current?.setTouchFire(down),
     }),
     [],
   );
@@ -276,7 +374,7 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
           <p className={styles.mono}>Charting the islands and paving the streets with your commits…</p>
         </div>
       ) : null}
-      {hud && universe && !result && !lost && modal === null ? (
+      {hud && universe && !result && !lost && modal === null && !pay ? (
         <Hud
           hud={hud}
           world={universe.world}
@@ -291,12 +389,22 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
           onEnter={() => engineRef.current?.interact()}
           onFoot={() => engineRef.current?.toggleFoot()}
           onMap={() => open("map")}
+          onFire={() => engineRef.current?.fire()}
+          onTaunt={() => engineRef.current?.taunt()}
+          onPhoto={takePhoto}
+          onShop={openShop}
+          onWeather={(mode) => engineRef.current?.setWeather(mode)}
+          onDayTime={(time) => engineRef.current?.setDayTime(time)}
+          event={event}
         />
       ) : null}
-      {modal === "garage" ? (
+      {pay && overlays ? <Payday report={pay} save={save} event={event} login={run.login} onClose={() => setPay(null)} /> : null}
+      {modal === "garage" && !pay ? (
         <Garage
           loadout={loadout}
           first={!started}
+          save={save}
+          onBuy={buyCar}
           onChange={changeLoadout}
           onClose={() => {
             setStarted(true);
@@ -309,7 +417,9 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
           <section className={`${styles.glass} ${styles.panel}`}>
             <p className={styles.mono}>Engine idling · {hud?.district}</p>
             <h2>Paused</h2>
-            <p className={styles.lede}>Finish now to get your grade for the months so far, or look around the world first.</p>
+            <p className={styles.lede}>
+              {save.coins.toLocaleString("en-US")} coins · {store.level.title}. Finish now to get your grade for the months so far, or look around the world first.
+            </p>
             <div className={styles.menu}>
               <button type="button" className={`${styles.btn} ${styles.primary} ${styles.menuWide}`} onClick={togglePause} autoFocus>
                 Resume
@@ -328,6 +438,9 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
               </button>
               <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={() => open("garage")}>
                 Garage
+              </button>
+              <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={takePhoto}>
+                Take a photo
               </button>
               <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={finishRun}>
                 Finish run
@@ -353,6 +466,18 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
           at={{ x: hud.x, z: hud.z, heading: hud.heading, targetX: hud.targetX, targetZ: hud.targetZ, hasTarget: hud.phase === "roam" }}
           canTravel={canTravel}
           onTravel={(regionId) => travel(regionId, null)}
+          onClose={closeScreen}
+        />
+      ) : null}
+      {modal === "shop" && stall && hud ? (
+        <Shop stall={stall} save={save} health={hud.health} date={today} onBuy={buy} onTakeJob={takeJob} hasJob={hud.job !== null} rewardRange={[35, 150]} onClose={closeScreen} />
+      ) : null}
+      {modal === "photo" && photo && hud ? (
+        <PhotoCard
+          image={photo}
+          login={run.login}
+          caption={`${hud.district}, ${hud.island}`}
+          stats={{ coins: save.coins, level: store.level, district: hud.district, weather: hud.weather }}
           onClose={closeScreen}
         />
       ) : null}

@@ -1,32 +1,48 @@
 "use client";
 
-import { MoveHorizontal } from "lucide-react";
-import { useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { MoveHorizontal, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import styles from "./game.module.css";
 
 export type DriveControls = {
   steer: (value: number) => void;
   pedal: (which: "gas" | "brake", down: boolean) => void;
   boost: () => void;
+  /** Zapper trigger (on foot): true while the button is held. */
+  fire: (down: boolean) => void;
 };
 
 type Props = {
   controls: DriveControls;
   boost: number;
   boosting: boolean;
-  /** Walking: the pedals read Walk and Back, and there is no boost. */
+  /** 0..1 zapper charge; a shot needs 0.2. */
+  charge: number;
+  /** Walking: the pedals read Walk and Back, and the boost slot is the zapper trigger. */
   onFoot: boolean;
 };
 
 const STICK_RANGE = 42;
+const SHOT = 0.2;
 
-/** Left thumb steers on a joystick, right thumb has gas, brake and boost. Multi-touch via pointer capture. */
-export function TouchControls({ controls, boost, boosting, onFoot }: Props) {
+/** Left thumb steers on a joystick, right thumb has gas, brake and boost (or the zapper). Multi-touch via pointer capture. */
+export function TouchControls({ controls, boost, boosting, charge, onFoot }: Props) {
   const knobRef = useRef<HTMLDivElement>(null);
   const stick = useRef<{ id: number; x: number } | null>(null);
   const [gas, setGas] = useState(false);
   const [brake, setBrake] = useState(false);
+  const [firing, setFiring] = useState(false);
   const ready = boost >= 1 / 3 && !boosting;
+  const armed = charge >= SHOT;
+
+  // A held trigger must not outlive the button: getting in the car or opening a menu releases it.
+  useEffect(() => {
+    if (!onFoot) return;
+    return () => {
+      controls.fire(false);
+      setFiring(false);
+    };
+  }, [onFoot, controls]);
 
   const setSteer = (value: number) => {
     controls.steer(value);
@@ -58,22 +74,26 @@ export function TouchControls({ controls, boost, boosting, onFoot }: Props) {
     setSteer(0);
   };
 
-  const pedal = (which: "gas" | "brake", set: (down: boolean) => void) => ({
+  const hold = (press: (down: boolean) => void) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      controls.pedal(which, true);
-      set(true);
+      press(true);
     },
-    onPointerUp: () => {
-      controls.pedal(which, false);
-      set(false);
-    },
-    onPointerCancel: () => {
-      controls.pedal(which, false);
-      set(false);
-    },
+    onPointerUp: () => press(false),
+    onPointerCancel: () => press(false),
     onContextMenu: (event: ReactMouseEvent) => event.preventDefault(),
+  });
+
+  const pedal = (which: "gas" | "brake", set: (down: boolean) => void) =>
+    hold((down) => {
+      controls.pedal(which, down);
+      set(down);
+    });
+
+  const trigger = hold((down) => {
+    controls.fire(down);
+    setFiring(down);
   });
 
   return (
@@ -85,24 +105,38 @@ export function TouchControls({ controls, boost, boosting, onFoot }: Props) {
         </div>
       </div>
       <div className={styles.pedals}>
-        <div className={styles.boostSlot} style={onFoot ? { visibility: "hidden" } : undefined}>
-          <button
-            tabIndex={onFoot ? -1 : 0}
-            type="button"
-            className={`${styles.flare} ${ready ? styles.flareReady : ""}`}
-            style={{ ["--fill" as string]: String(boost) }}
-            onPointerDown={(event) => {
-              event.preventDefault();
-              controls.boost();
-            }}
-            aria-label={ready ? "Boost" : "Boost charging"}
-            aria-disabled={!ready}
-          >
-            <span>
-              <b>Push</b>
-              {boosting ? "Go!" : ready ? "Ready" : `${Math.round(boost * 100)}%`}
-            </span>
-          </button>
+        <div className={styles.boostSlot}>
+          {onFoot ? (
+            <button
+              type="button"
+              className={`${styles.flare} ${styles.zap} ${armed ? styles.zapReady : ""} ${firing ? styles.pedalDown : ""}`}
+              style={{ ["--fill" as string]: String(Math.max(0, Math.min(1, charge))) }}
+              aria-label={armed ? "Fire the zapper. Hold to keep firing" : "Zapper recharging"}
+              {...trigger}
+            >
+              <span>
+                <Zap size={18} aria-hidden />
+                <b>Zap</b>
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`${styles.flare} ${ready ? styles.flareReady : ""}`}
+              style={{ ["--fill" as string]: String(boost) }}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                controls.boost();
+              }}
+              aria-label={ready ? "Boost" : "Boost charging"}
+              aria-disabled={!ready}
+            >
+              <span>
+                <b>Push</b>
+                {boosting ? "Go!" : ready ? "Ready" : `${Math.round(boost * 100)}%`}
+              </span>
+            </button>
+          )}
         </div>
         <button type="button" className={`${styles.pedal} ${styles.brake} ${brake ? styles.pedalDown : ""}`} aria-label={onFoot ? "Walk backwards" : "Brake and reverse"} {...pedal("brake", setBrake)}>
           {onFoot ? "Back" : "Brake"}

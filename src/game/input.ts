@@ -1,11 +1,11 @@
-export type InputAction = "menu" | "enter" | "foot" | "map";
+export type InputAction = "menu" | "enter" | "foot" | "map" | "weather" | "daytime" | "taunt" | "photo";
 
 /**
  * Driving and walking input. Keyboard is read here; the on-screen joystick and pedals write into `touch`.
  * `steer` is -1 (left) … 1 (right), `throttle` is -1 (brake / reverse) … 1 (accelerate).
  */
 export class InputController {
-  readonly touch = { steer: 0, gas: false, brake: false };
+  readonly touch = { steer: 0, gas: false, brake: false, fire: false };
   private keys = new Set<string>();
   private boostQueued = false;
   private disposed = false;
@@ -35,8 +35,18 @@ export class InputController {
     return (gas ? 1 : 0) - (brake ? 1 : 0);
   }
 
+  /** In the car: boost. */
   get boostHeld() {
     return this.has(" ", "shift");
+  }
+
+  /** On foot: Shift runs, Space (or J, or the touch button) fires the zapper. */
+  get runHeld() {
+    return this.has("shift");
+  }
+
+  get fireHeld() {
+    return this.has(" ", "j") || this.touch.fire;
   }
 
   requestBoost() {
@@ -54,6 +64,7 @@ export class InputController {
     this.touch.steer = 0;
     this.touch.gas = false;
     this.touch.brake = false;
+    this.touch.fire = false;
   };
 
   private has(...names: string[]) {
@@ -74,6 +85,11 @@ export class InputController {
       if (!event.repeat) this.onAction(key === "p" ? "menu" : key === "m" ? "map" : "foot");
       return;
     }
+    const extra: Record<string, InputAction> = { v: "weather", n: "daytime", q: "taunt", c: "photo" };
+    if (extra[key]) {
+      if (!event.repeat) this.onAction(extra[key]);
+      return;
+    }
     if (key === "enter" || key === "e") {
       // Enter on a focused button or link is a click on it, not "walk in".
       if (key === "enter" && target?.closest("button, a")) return;
@@ -82,7 +98,7 @@ export class InputController {
       if (!event.repeat) this.onAction("enter");
       return;
     }
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "shift"].includes(key)) {
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "shift", "j"].includes(key)) {
       // Space on a focused HUD button would also click it; driving keys never activate buttons.
       if (key === " " || key.startsWith("arrow")) event.preventDefault();
       this.keys.add(key);
