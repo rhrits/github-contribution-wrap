@@ -71,7 +71,7 @@ export function GuideIntro({ name, guide, onStart, onSkip }: GuideIntroProps) {
 
         <div className={styles.introActions}>
           <Button variant="ember" size="lg" block iconRight={<ArrowRight size={20} aria-hidden="true" />} onClick={() => onStart(next)}>
-            {guide.doneCount === 0 ? "Start: watch the forecast" : `Next: ${stepInfo(next).cta.toLowerCase()}`}
+            {guide.doneCount === 0 ? "Start: watch the forecast" : `Next: ${stepInfo(next).cta}`}
           </Button>
           <button type="button" className={[styles.linkButton, styles.skip].join(" ")} onClick={onSkip}>
             Skip, just show me everything

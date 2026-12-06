@@ -14,12 +14,14 @@ type Props = {
   controls: DriveControls;
   boost: number;
   boosting: boolean;
+  /** Walking: the pedals read Walk and Back, and there is no boost. */
+  onFoot: boolean;
 };
 
 const STICK_RANGE = 42;
 
 /** Left thumb steers on a joystick, right thumb has gas, brake and boost. Multi-touch via pointer capture. */
-export function TouchControls({ controls, boost, boosting }: Props) {
+export function TouchControls({ controls, boost, boosting, onFoot }: Props) {
   const knobRef = useRef<HTMLDivElement>(null);
   const stick = useRef<{ id: number; x: number } | null>(null);
   const [gas, setGas] = useState(false);
@@ -83,8 +85,9 @@ export function TouchControls({ controls, boost, boosting }: Props) {
         </div>
       </div>
       <div className={styles.pedals}>
-        <div className={styles.boostSlot}>
+        <div className={styles.boostSlot} style={onFoot ? { visibility: "hidden" } : undefined}>
           <button
+            tabIndex={onFoot ? -1 : 0}
             type="button"
             className={`${styles.flare} ${ready ? styles.flareReady : ""}`}
             style={{ ["--fill" as string]: String(boost) }}
@@ -101,11 +104,11 @@ export function TouchControls({ controls, boost, boosting }: Props) {
             </span>
           </button>
         </div>
-        <button type="button" className={`${styles.pedal} ${styles.brake} ${brake ? styles.pedalDown : ""}`} aria-label="Brake and reverse" {...pedal("brake", setBrake)}>
-          Brake
+        <button type="button" className={`${styles.pedal} ${styles.brake} ${brake ? styles.pedalDown : ""}`} aria-label={onFoot ? "Walk backwards" : "Brake and reverse"} {...pedal("brake", setBrake)}>
+          {onFoot ? "Back" : "Brake"}
         </button>
-        <button type="button" className={`${styles.pedal} ${styles.gas} ${gas ? styles.pedalDown : ""}`} aria-label="Accelerate" {...pedal("gas", setGas)}>
-          Gas
+        <button type="button" className={`${styles.pedal} ${styles.gas} ${gas ? styles.pedalDown : ""}`} aria-label={onFoot ? "Walk forwards" : "Accelerate"} {...pedal("gas", setGas)}>
+          {onFoot ? "Walk" : "Gas"}
         </button>
       </div>
     </>

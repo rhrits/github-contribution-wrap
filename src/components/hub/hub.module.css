@@ -521,15 +521,6 @@
   --fg: var(--on-accent);
 }
 
-.game {
-  --bg: var(--a3);
-  --fg: var(--on-accent);
-}
-
-[data-palette="cyanotype"] .game {
-  --bg: var(--a1);
-}
-
 .studio {
   --bg: var(--paper-hi);
   --fg: var(--ink);
@@ -637,6 +628,119 @@
   pointer-events: none;
 }
 
+/* Git GTA: the headline mode. Night city in every palette. */
+
+.gta {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: 1 / -1;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, #0d1117 0%, #141a33 55%, #2a1b4d 100%);
+  color: #f0f6fc;
+  text-align: left;
+  box-shadow: 6px 7px 0 #26a641, 6px 7px 0 2px var(--ink);
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+
+.gta:hover:not(:disabled) {
+  transform: translate(-2px, -3px);
+  box-shadow: 8px 10px 0 #26a641, 8px 10px 0 2px var(--ink);
+}
+
+.gta:active:not(:disabled) {
+  transform: translate(3px, 4px);
+  box-shadow: 2px 2px 0 #26a641, 2px 2px 0 2px var(--ink);
+}
+
+.gta:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.gta:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.gtaArt {
+  min-height: 170px;
+  border-bottom: 2px solid #26a641;
+}
+
+.gtaText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-5);
+}
+
+.gtaMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.gtaMeta .modeStep:not(.modeStepDone) {
+  border-color: #39d353;
+  background: #39d353;
+  color: #04070d;
+}
+
+.gtaSub {
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7ee787;
+}
+
+.gtaTitle {
+  font-family: var(--fs);
+  font-size: clamp(3rem, 2rem + 7vw, 5.6rem);
+  line-height: 0.92;
+  color: #39d353;
+  text-shadow: 0.05em 0.05em 0 #ff6a3d, 0.1em 0.1em 0 #04070d;
+}
+
+.gtaBody {
+  font-size: var(--step-0);
+  line-height: 1.35;
+}
+
+.gtaPlay {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-5);
+  border: 2px solid #04070d;
+  border-radius: var(--radius-md);
+  background: #39d353;
+  color: #04070d;
+  font-family: var(--fd);
+  font-size: var(--step-1);
+  box-shadow: 4px 5px 0 #ff6a3d;
+}
+
+.gta:disabled .gtaPlay {
+  background: #8b949e;
+  box-shadow: none;
+}
+
 .platforms {
   padding: var(--space-4) 0 var(--space-6);
 }
@@ -688,8 +792,31 @@
   }
 
   .modes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: var(--space-7);
     padding-top: var(--space-6);
+  }
+
+  .gta {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .gtaArt {
+    order: 2;
+    min-height: 300px;
+    border-bottom: 0;
+    border-left: 2px solid #26a641;
+  }
+
+  .gtaText {
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-6);
+  }
+
+  .gtaPlay {
+    width: auto;
+    min-width: 240px;
   }
 
   .foot {
@@ -812,10 +939,6 @@
 }
 
 @media (min-width: 1120px) {
-  .modes {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
   .modeMascot {
     right: 64px;
   }
@@ -829,7 +952,9 @@
 
   .pane,
   .mode,
-  .mode:hover:not(:disabled) {
+  .mode:hover:not(:disabled),
+  .gta,
+  .gta:hover:not(:disabled) {
     transform: none;
     transition: none;
   }

@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Mascot, type MascotId, type MascotPose } from "@/components/brand/mascot";
 import { Credit } from "@/components/brand/credit";
 import { Wordmark } from "@/components/brand/wordmark";
+import { GitGtaArt } from "@/components/landing/git-gta-art";
 import { GuideCoach } from "@/components/onboarding/guide-coach";
 import { GUIDE_ORDER, type Guide, type GuideStep } from "@/components/onboarding/guide-store";
 import { Button } from "@/components/ui/button";
@@ -131,7 +132,7 @@ function allTimeSummary(all: AllTimeStats, years: YearStats[]): Summary {
   };
 }
 
-/** The almanac page for a loaded profile: identity, season picker, forecast summary and the three modes. */
+/** The almanac page for a loaded profile: identity, season picker, forecast summary and the modes. */
 export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, onPick, guide, onReset }: HubProps) {
   const { user } = data.payload;
   const isAll = yearIndex === "all";
@@ -292,11 +293,12 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
         </section>
 
         <section className={styles.modes} aria-label="What to open">
+          <GtaCard {...stepOf("game")} year={stats?.year} disabled={isAll} onClick={() => onPick("game")} />
           <ModeCard
             tone="story"
             {...stepOf("story")}
             title="Watch the forecast"
-            body="Your year as a swipeable weather story, about a minute long."
+            body="Your year as a one-minute weather story."
             icon={<Clapperboard size={22} aria-hidden="true" />}
             mascot="ember"
             onClick={() => onPick("story")}
@@ -305,25 +307,15 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
             tone="studio"
             {...stepOf("studio")}
             title="Open the studio"
-            body="Cards, stickers and palettes. Export PNG or MP4 for Stories, posts, X and LinkedIn."
+            body="Cards and stickers. Export PNG or MP4."
             icon={<WandSparkles size={22} aria-hidden="true" />}
             mascot="sprout"
             onClick={() => onPick("studio")}
           />
           <ModeCard
-            tone="game"
-            {...stepOf("game")}
-            title="Chase the storm"
-            body={isAll ? "Pick a single year to play its storm." : `Git GTA: drive a city paved with your ${stats?.year ?? "year"}, collect each month and visit top open-source repos.`}
-            icon={<Gamepad2 size={22} aria-hidden="true" />}
-            mascot="pip"
-            disabled={isAll}
-            onClick={() => onPick("game")}
-          />
-          <ModeCard
             tone="ai"
             title="Your AI year"
-            body="A few quick questions about how you worked with AI this year, turned into a story to share."
+            body="Quick questions, turned into a shareable story."
             icon={<Sparkles size={22} aria-hidden="true" />}
             mascot="mote"
             onClick={() => onPick("ai")}
@@ -350,6 +342,39 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
   );
 }
 
+function StepBadge({ step, done }: { step?: number; done: boolean }) {
+  if (!step) return <span className={styles.modeStep}>New</span>;
+  return (
+    <span className={[styles.modeStep, done ? styles.modeStepDone : ""].join(" ")}>
+      {done ? <Check size={12} strokeWidth={3.5} aria-hidden="true" /> : null}
+      Step {step}
+      {done ? " · done" : ""}
+    </span>
+  );
+}
+
+/** The headline mode: a full-width night-city card that opens Git GTA. */
+function GtaCard({ step, done, year, disabled, onClick }: { step: number; done: boolean; year?: number; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={styles.gta} onClick={onClick} disabled={disabled}>
+      <GitGtaArt className={styles.gtaArt} />
+      <span className={styles.gtaText}>
+        <span className={styles.gtaMeta}>
+          <StepBadge step={step} done={done} />
+          <span className={styles.gtaSub}>Chase the storm</span>
+        </span>
+        <span className={styles.gtaTitle}>Git GTA</span>
+        <span className={styles.gtaBody}>{disabled ? "Pick a single year to play." : `Drive a city paved with your ${year ?? "year"}.`}</span>
+        <span className={styles.gtaPlay}>
+          <Gamepad2 size={20} aria-hidden="true" />
+          Play Git GTA
+          <ArrowRight size={18} aria-hidden="true" />
+        </span>
+      </span>
+    </button>
+  );
+}
+
 function ModeCard({
   tone,
   title,
@@ -361,7 +386,7 @@ function ModeCard({
   disabled = false,
   onClick,
 }: {
-  tone: "story" | "game" | "studio" | "ai";
+  tone: "story" | "studio" | "ai";
   title: string;
   body: string;
   icon: ReactNode;
@@ -378,15 +403,7 @@ function ModeCard({
       <span className={["tape", styles.modeTape].join(" ")} aria-hidden="true" />
       <span className={styles.modeIcon}>{icon}</span>
       <span className={styles.modeText}>
-        {step ? (
-          <span className={[styles.modeStep, done ? styles.modeStepDone : ""].join(" ")}>
-            {done ? <Check size={12} strokeWidth={3.5} aria-hidden="true" /> : null}
-            Step {step}
-            {done ? " · done" : ""}
-          </span>
-        ) : (
-          <span className={styles.modeStep}>New</span>
-        )}
+        <StepBadge step={step} done={done} />
         <span className={["t-display", styles.modeTitle].join(" ")}>{title}</span>
         <span className={styles.modeBody}>{body}</span>
       </span>

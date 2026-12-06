@@ -49,7 +49,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
     [palette],
   );
 
-  const load = useCallback(async (raw: string) => {
+  const load = useCallback(async (raw: string, then: "hub" | "game" = "hub") => {
     const login = normalizeUsername(raw);
     if (!isValidUsername(login)) {
       setError("That does not look like a GitHub username.");
@@ -67,7 +67,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
       if (!next.years.length) throw new Error("No public contribution calendar found for that user.");
       setData(next);
       setYearIndex(0);
-      setMode("hub");
+      setMode(then);
       setRunResult(null);
       const url = new URL(window.location.href);
       url.searchParams.set("u", next.payload.user.login);
@@ -141,7 +141,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
     screen = <AiWrap palette={palette} login={login} displayName={data ? data.payload.user.name?.trim() || data.payload.user.login : null} onExit={backToHub} />;
   } else if (!data) {
     screen = (
-      <Landing initialUsername={initialUsername} loading={false} error={error} onSubmit={(value) => void load(value)} onOpenAi={() => setMode("ai")} />
+      <Landing initialUsername={initialUsername} loading={false} error={error} onSubmit={(value) => void load(value)} onPlayGame={(value) => void load(value, "game")} onOpenAi={() => setMode("ai")} />
     );
   } else if (mode === "hub" && !guide.state.seen && !guide.state.hidden) {
     screen = <GuideIntro name={data.payload.user.name?.trim() || data.payload.user.login} guide={guide} onStart={pick} onSkip={guide.skip} />;

@@ -1,6 +1,9 @@
 import type { CanvasFonts } from "@/lib/fonts";
 import type { Palette } from "@/engine/palettes";
 import type { YearStats } from "@/lib/wrap/types";
+import type { Loadout } from "./loadout";
+import type { WorldData } from "./world-data";
+import type { WorldMap } from "./world-map";
 
 export type Grade = "S" | "A" | "B" | "C";
 
@@ -38,17 +41,11 @@ export type OssData = {
   accounts: OssEntry[];
 };
 
-export type DistrictSpec = {
-  title: string;
-  /** Hex colour that tints the district's buildings. */
-  tint: string;
-  /** One slot per building lot; null renders an unlabelled building. */
-  entries: (OssEntry | null)[];
-};
-
 export type BuildingInfo = {
-  id: number;
-  entry: OssEntry;
+  id: string;
+  /** Null for a newsstand or billboard. */
+  entry: OssEntry | null;
+  special: "news" | null;
   district: string;
 };
 
@@ -94,16 +91,35 @@ export type GameEvent =
   | { type: "gate" }
   | { type: "month"; perfect: boolean }
   | { type: "boost" }
-  | { type: "fanfare" };
+  | { type: "fanfare" }
+  | { type: "door" };
 
 /** 0 not played yet, 1 current, 2 finished, 3 finished with every cube, 4 not part of this run. */
 export type MonthState = 0 | 1 | 2 | 3 | 4;
 
+/** Things the player asked for with a key or button that the React layer has to act on. */
+export type GameRequest = { type: "menu" } | { type: "map" } | { type: "enter"; info: BuildingInfo } | { type: "profile"; login: string };
+
+export type Talk = {
+  /** Changes when a different passer-by is speaking. */
+  id: number;
+  line: string;
+  /** A dataset login when this passer-by stands in for a real account. */
+  login: string | null;
+};
+
 export type HudState = {
   phase: GamePhase;
   paused: boolean;
+  /** True while the garage is open: the world is drawn but nothing moves. */
+  showroom: boolean;
+  onFoot: boolean;
+  /** On foot and close enough to the car to get back in. */
+  nearCar: boolean;
   month: number;
+  /** Region under the player. */
   district: string;
+  island: string;
   /** Seconds left in the month mission; null while driving to the gate. */
   timeLeft: number | null;
   monthCollected: number;
@@ -118,7 +134,7 @@ export type HudState = {
   /** km/h, rounded. */
   speed: number;
   monthStates: MonthState[];
-  /** Position on the map, 0..1 on both axes, and heading in radians. */
+  /** World position in metres and heading in radians. */
   x: number;
   z: number;
   heading: number;
@@ -128,6 +144,9 @@ export type HudState = {
   targetDistance: number;
   toast: { id: number; title: string; sub: string } | null;
   nearby: BuildingInfo | null;
+  talk: Talk | null;
+  /** Title of a nearby region whose data is still downloading. */
+  loading: string | null;
   weather: string;
 };
 
@@ -135,14 +154,19 @@ export type EngineOptions = {
   container: HTMLElement;
   year: YearStats;
   plan: YearPlan;
-  districts: DistrictSpec[];
+  world: WorldMap;
+  data: WorldData;
+  loadout: Loadout;
   palette: Palette;
   fonts: CanvasFonts;
   login: string;
   tier?: QualityTier;
   reducedMotion?: boolean;
+  /** Start with the garage open instead of driving. */
+  showroom?: boolean;
   onHud?: (hud: HudState) => void;
   onEvent?: (event: GameEvent) => void;
+  onRequest?: (request: GameRequest) => void;
   onFinish?: (result: RunResult) => void;
   onContextLost?: () => void;
 };

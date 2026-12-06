@@ -1,5 +1,7 @@
+export type InputAction = "menu" | "enter" | "foot" | "map";
+
 /**
- * Driving input. Keyboard is read here; the on-screen joystick and pedals write into `touch`.
+ * Driving and walking input. Keyboard is read here; the on-screen joystick and pedals write into `touch`.
  * `steer` is -1 (left) … 1 (right), `throttle` is -1 (brake / reverse) … 1 (accelerate).
  */
 export class InputController {
@@ -10,7 +12,7 @@ export class InputController {
 
   constructor(
     private readonly surface: HTMLElement,
-    private readonly onPauseKey: () => void,
+    private readonly onAction: (action: InputAction) => void,
     private readonly onTap: (clientX: number, clientY: number) => void,
   ) {
     window.addEventListener("keydown", this.onKeyDown);
@@ -59,11 +61,25 @@ export class InputController {
   }
 
   private onKeyDown = (event: KeyboardEvent) => {
-    if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select")) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.toLowerCase();
-    if (key === "escape" || key === "p") {
-      if (!event.repeat) this.onPauseKey();
+    // Escape always reaches the menu handler, so it can close an overlay even from a search field.
+    if (key === "escape") {
+      if (!event.repeat) this.onAction("menu");
+      return;
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest("input, textarea, select, [role=dialog]")) return;
+    if (key === "p" || key === "m" || key === "f") {
+      if (!event.repeat) this.onAction(key === "p" ? "menu" : key === "m" ? "map" : "foot");
+      return;
+    }
+    if (key === "enter" || key === "e") {
+      // Enter on a focused button or link is a click on it, not "walk in".
+      if (key === "enter" && target?.closest("button, a")) return;
+      // Without this the key's own keypress would "click" whatever the opened overlay focuses next.
+      event.preventDefault();
+      if (!event.repeat) this.onAction("enter");
       return;
     }
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "shift"].includes(key)) {

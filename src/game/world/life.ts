@@ -1,6 +1,7 @@
 import {
   BoxGeometry,
   Color,
+  ConeGeometry,
   CylinderGeometry,
   Float32BufferAttribute,
   Group,
@@ -12,10 +13,10 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mulberry32 } from "@/engine/rng";
-import { BLOCK, BLOCKS_X, BLOCKS_Z, DISTRICT_BLOCKS, PITCH, ROAD, roadCentre, type Park } from "../layout";
+import { BLOCK, PITCH, ROAD, roadCentre } from "../layout";
 import { color, type Shared } from "./common";
 
-function tinted(geometry: BufferGeometry, hex: string) {
+export function tinted(geometry: BufferGeometry, hex: string) {
   const c = new Color(hex);
   const count = geometry.getAttribute("position").count;
   const data = new Float32Array(count * 3);
@@ -24,11 +25,11 @@ function tinted(geometry: BufferGeometry, hex: string) {
   return geometry;
 }
 
-function box(w: number, h: number, d: number, x: number, y: number, z: number, hex: string) {
+export function box(w: number, h: number, d: number, x: number, y: number, z: number, hex: string) {
   return tinted(new BoxGeometry(w, h, d).translate(x, y, z), hex);
 }
 
-function merge(parts: BufferGeometry[]) {
+export function merge(parts: BufferGeometry[]) {
   const merged = mergeGeometries(parts, false);
   for (const part of parts) part.dispose();
   return merged;
@@ -56,10 +57,13 @@ export function carGeometry(detail: boolean) {
 
 function pedestrianGeometry() {
   return merge([
-    box(0.5, 0.8, 0.3, 0, 1.05, 0, "#ffffff"),
-    box(0.34, 0.34, 0.34, 0, 1.64, 0, "#e9c7a5"),
-    box(0.19, 0.66, 0.22, -0.13, 0.33, 0, "#2a2a38"),
-    box(0.19, 0.66, 0.22, 0.13, 0.33, 0, "#2a2a38"),
+    box(0.5, 0.74, 0.3, 0, 1.08, 0, "#ffffff"),
+    box(0.14, 0.62, 0.18, -0.33, 1.1, 0, "#ffffff"),
+    box(0.14, 0.62, 0.18, 0.33, 1.1, 0, "#ffffff"),
+    box(0.34, 0.34, 0.34, 0, 1.66, 0, "#e9c7a5"),
+    box(0.36, 0.12, 0.36, 0, 1.86, 0, "#3a2a22"),
+    box(0.19, 0.7, 0.22, -0.13, 0.35, 0, "#2a2a38"),
+    box(0.19, 0.7, 0.22, 0.13, 0.35, 0, "#2a2a38"),
   ]);
 }
 
@@ -71,90 +75,117 @@ const FOLIAGE: Record<string, string> = {
   leaves: "#e2852b",
 };
 
+const PINE: Record<string, string> = {
+  snow: "#cfe0e2",
+  petals: "#4f9a62",
+  sun: "#3f8a52",
+  rain: "#2f6f4a",
+  leaves: "#4c7f45",
+};
+
 export function foliageColor(season: string) {
   return new Color(FOLIAGE[season] ?? FOLIAGE.sun);
 }
 
-export function createTrees(shared: Shared, parks: Park[], time: { value: number }) {
-  const { bin, tier, seed, reducedMotion } = shared;
-  const rng = mulberry32(seed ^ 0x51ed);
-  const spots: { x: number; z: number; s: number }[] = [];
-  const perSide = tier === "low" ? 2 : 3;
-  const inset = 1.8;
-  for (let bz = 0; bz < BLOCKS_Z; bz += 1) {
-    for (let bx = 0; bx < BLOCKS_X; bx += 1) {
-      if (bx % DISTRICT_BLOCKS === 1 && bz % DISTRICT_BLOCKS === 1) continue;
-      const x0 = bx * PITCH + ROAD;
-      const z0 = bz * PITCH + ROAD;
-      for (let k = 0; k < perSide; k += 1) {
-        const t = ((k + 0.5) / perSide) * BLOCK + (rng() - 0.5) * 3;
-        spots.push({ x: x0 + t, z: z0 + inset, s: 0.8 + rng() * 0.5 });
-        spots.push({ x: x0 + t, z: z0 + BLOCK - inset, s: 0.8 + rng() * 0.5 });
-        spots.push({ x: x0 + inset, z: z0 + t, s: 0.8 + rng() * 0.5 });
-        spots.push({ x: x0 + BLOCK - inset, z: z0 + t, s: 0.8 + rng() * 0.5 });
-      }
-    }
-  }
-  const parkTrees = tier === "low" ? 8 : 14;
-  for (const park of parks) {
-    let placed = 0;
-    while (placed < parkTrees) {
-      const dx = (rng() - 0.5) * (BLOCK - 5);
-      const dz = (rng() - 0.5) * (BLOCK - 5);
-      // Keep the cross paths and the district sign clear.
-      if (Math.abs(dx) < 3.5 || Math.abs(dz) < 3.5 || (dz < -6 && dz > -12 && Math.abs(dx) < 11)) continue;
-      spots.push({ x: park.x + dx, z: park.z + dz, s: 1 + rng() * 0.7 });
-      placed += 1;
-    }
-  }
+export function pineColor(season: string) {
+  return new Color(PINE[season] ?? PINE.sun);
+}
 
+type TreeSource = { forEachTree(visit: (x: number, z: number, s: number, pine: boolean) => void): void };
+
+/** A fixed pool of instanced trees (leafy and pine) that is refilled from the loaded chunks. */
+export function createTrees(shared: Shared, time: { value: number }, capacity: number) {
+  const { bin, reducedMotion } = shared;
   const trunkMaterial = new MeshLambertMaterial({ color: "#6a4a3a" });
-  const foliageMaterial = new MeshLambertMaterial({ color: "#63b35c", flatShading: true });
-  if (!reducedMotion) {
-    foliageMaterial.onBeforeCompile = (shader) => {
+  const sway = (material: MeshLambertMaterial) => {
+    if (reducedMotion) return material;
+    material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = time;
       shader.vertexShader = `uniform float uTime;\n${shader.vertexShader}`.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
           float swayPhase = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;
-          transformed.x += sin(uTime * 1.3 + swayPhase) * 0.13;
-          transformed.z += cos(uTime * 1.1 + swayPhase) * 0.1;
+          float swayAmount = max(0.0, position.y - 1.6) * 0.07;
+          transformed.x += sin(uTime * 1.3 + swayPhase) * swayAmount;
+          transformed.z += cos(uTime * 1.1 + swayPhase) * swayAmount * 0.8;
         #endif`,
       );
     };
+    return material;
+  };
+  const foliageMaterial = sway(new MeshLambertMaterial({ color: "#63b35c", flatShading: true }));
+  const pineMaterial = sway(new MeshLambertMaterial({ color: "#3f8a52", flatShading: true }));
+  const leafy = merge([
+    new IcosahedronGeometry(1.5, 0).translate(0, 3.4, 0),
+    new IcosahedronGeometry(1.05, 0).translate(0.95, 2.7, 0.35),
+    new IcosahedronGeometry(1.1, 0).translate(-0.75, 2.9, -0.6),
+  ]);
+  const pine = merge([new ConeGeometry(1.35, 2.3, 6).translate(0, 2.5, 0), new ConeGeometry(1.05, 2, 6).translate(0, 3.7, 0), new ConeGeometry(0.7, 1.7, 6).translate(0, 4.8, 0)]);
+  const trunks = new InstancedMesh(new CylinderGeometry(0.16, 0.26, 2.4, 5).translate(0, 1.2, 0), trunkMaterial, capacity);
+  const leaves = new InstancedMesh(leafy, foliageMaterial, capacity);
+  const pines = new InstancedMesh(pine, pineMaterial, Math.ceil(capacity / 2));
+  for (const mesh of [trunks, leaves, pines]) {
+    mesh.frustumCulled = false;
+    mesh.count = 0;
   }
-  const trunks = new InstancedMesh(new CylinderGeometry(0.16, 0.26, 2.4, 5).translate(0, 1.2, 0), trunkMaterial, spots.length);
-  const foliage = new InstancedMesh(new IcosahedronGeometry(1.5, 0).translate(0, 3.3, 0), foliageMaterial, spots.length);
   const dummy = new Object3D();
   const shade = new Color();
-  spots.forEach((spot, i) => {
-    dummy.position.set(spot.x, 0, spot.z);
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-    dummy.scale.set(spot.s, spot.s, spot.s);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-    foliage.setMatrixAt(i, dummy.matrix);
-    const v = 0.78 + rng() * 0.34;
-    foliage.setColorAt(i, shade.setRGB(v, v * (0.92 + rng() * 0.12), v * 0.95));
-  });
-  trunks.frustumCulled = false;
-  foliage.frustumCulled = false;
+
+  const refill = (source: TreeSource) => {
+    let total = 0;
+    let leafCount = 0;
+    let pineCount = 0;
+    const pineCapacity = Math.ceil(capacity / 2);
+    source.forEachTree((x, z, s, isPine) => {
+      if (total >= capacity || (isPine && pineCount >= pineCapacity)) return;
+      const turn = (x * 12.9898 + z * 78.233) % (Math.PI * 2);
+      dummy.position.set(x, 0, z);
+      dummy.rotation.set(0, turn, 0);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(total, dummy.matrix);
+      total += 1;
+      const v = 0.8 + (Math.abs(Math.sin(x * 3.1 + z * 1.7)) % 1) * 0.3;
+      shade.setRGB(v, v * 0.98, v * 0.95);
+      if (isPine) {
+        pines.setMatrixAt(pineCount, dummy.matrix);
+        pines.setColorAt(pineCount, shade);
+        pineCount += 1;
+      } else {
+        leaves.setMatrixAt(leafCount, dummy.matrix);
+        leaves.setColorAt(leafCount, shade);
+        leafCount += 1;
+      }
+    });
+    trunks.count = total;
+    leaves.count = leafCount;
+    pines.count = pineCount;
+    for (const mesh of [trunks, leaves, pines]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  };
+
   const group = new Group();
-  group.add(trunks, foliage);
+  group.add(trunks, leaves, pines);
   bin.addTree(group);
   bin.add(trunks);
-  bin.add(foliage);
-  return { group, foliageMaterial };
+  bin.add(leaves);
+  bin.add(pines);
+  return { group, foliageMaterial, pineMaterial, refill };
 }
 
-type Walker = { bx: number; bz: number; t: number; speed: number; phase: number; hop: number };
+export type Walker = { bx: number; bz: number; t: number; speed: number; phase: number; hop: number; x: number; z: number; facing: number; hold: number; placed: boolean };
 
 const WALK_SIDE = BLOCK + 2;
 const WALK_LOOP = WALK_SIDE * 4;
 
-/** People strolling round the blocks on the footpath tiles; they hop clear of the player's car. */
-export function createPedestrians(shared: Shared) {
+/**
+ * People strolling round the blocks on the footpath tiles. They hop clear of a moving car and stop to
+ * face the player when `hold` is set (someone is talking to them).
+ */
+export function createPedestrians(shared: Shared, isLand: (bx: number, bz: number) => boolean) {
   const { bin, tier, seed, palette, reducedMotion } = shared;
   const count = tier === "low" ? 30 : 64;
   const rng = mulberry32(seed ^ 0x9e37);
@@ -163,22 +194,32 @@ export function createPedestrians(shared: Shared) {
   const coats = [...palette.accents, "#f3ecdd", "#5a6b8c", "#3f8f5a", "#c7362f"].map((hex) => color(hex));
   const walkers: Walker[] = [];
   for (let i = 0; i < count; i += 1) {
-    walkers.push({ bx: 0, bz: 0, t: rng() * WALK_LOOP, speed: (1.1 + rng() * 0.9) * (rng() < 0.5 ? -1 : 1), phase: rng() * 6, hop: 0 });
+    walkers.push({ bx: 0, bz: 0, t: rng() * WALK_LOOP, speed: (1.1 + rng() * 0.9) * (rng() < 0.5 ? -1 : 1), phase: rng() * 6, hop: 0, x: 0, z: 0, facing: 0, hold: 0, placed: false });
     mesh.setColorAt(i, coats[i % coats.length]);
   }
   const dummy = new Object3D();
-  let placed = false;
 
-  const update = (dt: number, time: number, carX: number, carZ: number, carSpeed: number) => {
-    const pbx = Math.max(0, Math.min(BLOCKS_X - 1, Math.floor((carX - ROAD / 2) / PITCH)));
-    const pbz = Math.max(0, Math.min(BLOCKS_Z - 1, Math.floor((carZ - ROAD / 2) / PITCH)));
+  const update = (dt: number, time: number, px: number, pz: number, carX: number, carZ: number, carSpeed: number) => {
+    const pbx = Math.floor((px - ROAD / 2) / PITCH);
+    const pbz = Math.floor((pz - ROAD / 2) / PITCH);
     for (let i = 0; i < count; i += 1) {
       const w = walkers[i];
-      if (!placed || Math.abs(w.bx - pbx) > 2 || Math.abs(w.bz - pbz) > 2) {
-        w.bx = Math.max(0, Math.min(BLOCKS_X - 1, pbx + Math.floor(rng() * 5) - 2));
-        w.bz = Math.max(0, Math.min(BLOCKS_Z - 1, pbz + Math.floor(rng() * 5) - 2));
+      if (!w.placed || Math.abs(w.bx - pbx) > 2 || Math.abs(w.bz - pbz) > 2) {
+        const bx = pbx + Math.floor(rng() * 5) - 2;
+        const bz = pbz + Math.floor(rng() * 5) - 2;
+        if (isLand(bx, bz)) {
+          w.bx = bx;
+          w.bz = bz;
+          w.placed = true;
+        } else if (!w.placed) {
+          dummy.position.set(0, -50, 0);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
       }
-      w.t = (w.t + w.speed * dt + WALK_LOOP) % WALK_LOOP;
+      if (w.hold > 0) w.hold -= dt;
+      else w.t = (w.t + w.speed * dt + WALK_LOOP) % WALK_LOOP;
       const side = Math.floor(w.t / WALK_SIDE);
       const along = w.t - side * WALK_SIDE;
       const x0 = w.bx * PITCH + ROAD - 1;
@@ -202,25 +243,33 @@ export function createPedestrians(shared: Shared) {
         facing = Math.PI;
       }
       if (w.speed < 0) facing += Math.PI;
+      const talking = w.hold > 0;
+      if (talking) facing = Math.atan2(px - x, pz - z);
       if (w.hop <= 0 && Math.abs(carSpeed) > 3 && Math.hypot(x - carX, z - carZ) < 3.6) w.hop = 1;
       if (w.hop > 0) w.hop = Math.max(0, w.hop - dt * 1.8);
-      const stride = reducedMotion ? 0 : Math.abs(Math.sin(time * 7 + w.phase)) * 0.09;
+      w.x = x;
+      w.z = z;
+      w.facing = facing;
+      const still = reducedMotion || talking;
+      const stride = still ? 0 : Math.abs(Math.sin(time * 7 + w.phase)) * 0.09;
       dummy.position.set(x, stride + Math.sin(Math.PI * w.hop) * 1.3, z);
-      dummy.rotation.set(0, facing + w.hop * Math.PI * 2, reducedMotion ? 0 : Math.sin(time * 7 + w.phase) * 0.07);
+      dummy.rotation.set(0, facing + w.hop * Math.PI * 2, still ? 0 : Math.sin(time * 7 + w.phase) * 0.07);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }
-    placed = true;
     mesh.instanceMatrix.needsUpdate = true;
   };
 
   bin.add(mesh.geometry);
   bin.add(mesh.material as MeshLambertMaterial);
   bin.add(mesh);
-  return { mesh, update };
+  return { mesh, walkers, update };
 }
 
 export type TrafficCar = { x: number; z: number; heading: number; stun: number; i: number; j: number; dir: number; p: number; speed: number };
+
+/** Intersections traffic may use: the island the player is on. */
+export type TrafficBounds = { i0: number; i1: number; j0: number; j1: number };
 
 const DIRS = [
   [1, 0],
@@ -231,7 +280,7 @@ const DIRS = [
 /** Left-hand traffic: cars keep this far left of the centre line. */
 const LANE = 2.6;
 
-export function createTraffic(shared: Shared) {
+export function createTraffic(shared: Shared, bounds: () => TrafficBounds) {
   const { bin, tier, seed, palette } = shared;
   const count = tier === "low" ? 9 : 16;
   const rng = mulberry32(seed ^ 0x7f4a);
@@ -244,8 +293,11 @@ export function createTraffic(shared: Shared) {
     mesh.setColorAt(n, paints[n % paints.length]);
   }
   const dummy = new Object3D();
+  let area = bounds();
 
-  const valid = (i: number, j: number) => i >= 0 && i <= BLOCKS_X && j >= 0 && j <= BLOCKS_Z;
+  const valid = (i: number, j: number) => i >= area.i0 && i <= area.i1 && j >= area.j0 && j <= area.j1;
+  const clampI = (i: number) => Math.max(area.i0, Math.min(area.i1, i));
+  const clampJ = (j: number) => Math.max(area.j0, Math.min(area.j1, j));
   const turn = (car: TrafficCar) => {
     const options = [car.dir, car.dir, (car.dir + 1) % 4, (car.dir + 3) % 4].filter((dir) => valid(car.i + DIRS[dir][0], car.j + DIRS[dir][1]));
     car.dir = options.length ? options[Math.floor(rng() * options.length)] : (car.dir + 2) % 4;
@@ -256,19 +308,20 @@ export function createTraffic(shared: Shared) {
   };
 
   const update = (dt: number, carX: number, carZ: number) => {
+    area = bounds();
     const pi = Math.round((carX - ROAD / 2) / PITCH);
     const pj = Math.round((carZ - ROAD / 2) / PITCH);
     for (let n = 0; n < count; n += 1) {
       const car = cars[n];
-      if (Math.abs(car.i - pi) > 5 || Math.abs(car.j - pj) > 5) {
+      if (Math.abs(car.i - pi) > 5 || Math.abs(car.j - pj) > 5 || !valid(car.i, car.j)) {
         // Re-enter a few intersections away from the player, never right on top of them.
         const ring = 3 + Math.floor(rng() * 2);
         const side = Math.floor(rng() * 4);
         const slide = Math.floor(rng() * (ring * 2 + 1)) - ring;
-        car.i = Math.max(0, Math.min(BLOCKS_X, pi + (side === 0 ? ring : side === 2 ? -ring : slide)));
-        car.j = Math.max(0, Math.min(BLOCKS_Z, pj + (side === 1 ? ring : side === 3 ? -ring : slide)));
+        car.i = clampI(pi + (side === 0 ? ring : side === 2 ? -ring : slide));
+        car.j = clampJ(pj + (side === 1 ? ring : side === 3 ? -ring : slide));
         if (Math.abs(car.i - pi) < 2 && Math.abs(car.j - pj) < 2) {
-          car.i = pi >= BLOCKS_X / 2 ? pi - 3 : pi + 3;
+          car.i = clampI(pi >= (area.i0 + area.i1) / 2 ? pi - 3 : pi + 3);
         }
         car.dir = Math.floor(rng() * 4);
         turn(car);

@@ -100,8 +100,7 @@ export function IsleScene() {
   return (
     <figure ref={rootRef} className={styles.plate} data-anim={live && !reduced ? "running" : "paused"}>
       <figcaption className={styles.caption}>
-        <span>Plate I</span>
-        <span className={styles.captionTitle}>Commit Isle, as seen from the kiln</span>
+        <span className={styles.captionTitle}>Commit Isle</span>
         <span aria-hidden="true">★</span>
       </figcaption>
       <div ref={stageRef} className={styles.stage}>
@@ -117,7 +116,7 @@ export function IsleScene() {
           <div className={["glass", styles.lantern].join(" ")}>
             <span className="t-label">Today&apos;s reading</span>
             <span className={["t-numeral", styles.big].join(" ")}>1,204</span>
-            <span className={styles.small}>contributions, storm category</span>
+            <span className={styles.small}>contributions</span>
           </div>
         </div>
 
@@ -150,14 +149,8 @@ export function IsleScene() {
       </div>
 
       <div className={styles.stickers} aria-hidden="true">
-        <StickerTag tone="pink" rotate={-8} size="sm" className={styles.stickerA}>
-          100% chance of shipping
-        </StickerTag>
         <StickerTag tone="sun" shape="star" rotate={10} size="sm" className={styles.stickerB}>
           Hot isle
-        </StickerTag>
-        <StickerTag tone="ink" rotate={5} size="sm" className={styles.stickerC}>
-          no green squares
         </StickerTag>
       </div>
       <span className={["tape", styles.tapeA].join(" ")} aria-hidden="true" />

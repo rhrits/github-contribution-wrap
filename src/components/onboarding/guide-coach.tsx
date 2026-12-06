@@ -50,7 +50,7 @@ export function GuideCoach({ guide, onStart }: GuideCoachProps) {
           <Mascot id={next.mascot} pose="happy" size={52} className={styles.coachMascot} />
           <div className={styles.coachText}>
             <p className={styles.coachTitle}>
-              {guide.doneCount === 0 ? "Start here" : "Next up"}: step {nextIndex + 1}, {next.title.toLowerCase()}
+              {guide.doneCount === 0 ? "Start here" : "Next up"}: step {nextIndex + 1}, {next.title}
             </p>
             <p className={styles.coachBody}>{next.body}</p>
           </div>

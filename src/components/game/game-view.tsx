@@ -2,19 +2,27 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Palette } from "@/engine/palettes";
-import { hashString } from "@/engine/rng";
 import { composeScore, getAudio } from "@/lib/audio";
 import { CANVAS_FONTS } from "@/lib/fonts";
 import type { YearStats } from "@/lib/wrap/types";
-import { buildDistricts, loadOssData } from "@/game/city-data";
+import { fetchPulse } from "@/game/api";
 import { GameEngine } from "@/game/engine";
+import { loadLoadout, saveLoadout, type Loadout } from "@/game/loadout";
 import { buildPlan } from "@/game/plan";
 import { detectTier, prefersReducedMotion } from "@/game/quality";
-import type { DistrictSpec, GameEvent, HudState, OssData, RunResult } from "@/game/types";
+import { getSaved, getSavedServer, subscribeSaved, type Place } from "@/game/storage";
+import type { GameEvent, GameRequest, HudState, RunResult } from "@/game/types";
+import { WorldData, type SearchHit } from "@/game/world-data";
+import { WorldMap } from "@/game/world-map";
 import { Directory } from "./directory";
+import { Garage } from "./garage";
 import { Hud } from "./hud";
-import type { DriveControls } from "./touch-controls";
+import { Lobby } from "./lobby";
+import { NewsBoard, pulseHeadlines } from "./news-board";
 import { RunSummary } from "./run-summary";
+import { SavedPlaces } from "./saved-places";
+import type { DriveControls } from "./touch-controls";
+import { WorldMapView } from "./world-map";
 import styles from "./game.module.css";
 
 type Props = {
@@ -22,7 +30,7 @@ type Props = {
   login: string;
   palette: Palette;
   coarse: boolean;
-  /** Increments on "Run again": rotates which repositories get a building. */
+  /** Increments on "Run again". */
   edition: number;
   onFinish: (result: RunResult) => void;
   onExit: () => void;
@@ -30,7 +38,6 @@ type Props = {
 };
 
 const SCORE_SECONDS = 32;
-const DATA_TIMEOUT_MS = 4500;
 
 function playSfx(event: GameEvent) {
   const sfx = getAudio().sfx;
@@ -57,6 +64,9 @@ function playSfx(event: GameEvent) {
     case "fanfare":
       sfx.fanfare();
       break;
+    case "door":
+      sfx.tap();
+      break;
     default:
       break;
   }
@@ -66,51 +76,104 @@ const audioSubscribe = (listener: () => void) => getAudio().subscribe(listener);
 const audioMuted = () => getAudio().isMuted();
 const audioMutedServer = () => false;
 
-type City = { data: OssData | null; districts: DistrictSpec[] };
+type Modal = "pause" | "garage" | "map" | "directory" | "news" | "saved" | "lobby";
+/** What is open, and what closing it goes back to (the pause menu, or straight back to the street). */
+type Screen = { modal: Modal; from: "pause" | "game" };
 
-/** Loads the city data, mounts the engine, owns HUD state and the end-of-run summary. Loaded lazily (three.js lives here). */
+type Universe = { data: WorldData; world: WorldMap };
+
+/** Loads the world, mounts the engine, owns HUD state and every overlay. Loaded lazily (three.js lives here). */
 export default function GameView({ year, login, palette, coarse, edition, onFinish, onExit, onRestart }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
   // Frozen for the lifetime of one run (the launcher remounts with a new key for "Run again"), so a
   // parent re-render with fresh-but-equal props never restarts the engine mid-run.
   const [run] = useState(() => ({ year, login, palette, edition, plan: buildPlan(year) }));
-  const [city, setCity] = useState<City | null>(null);
+  const [universe, setUniverse] = useState<Universe | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [lost, setLost] = useState(false);
-  const [directory, setDirectory] = useState(false);
+  const [loadout, setLoadout] = useState<Loadout>(loadLoadout);
+  const [screen, setScreen] = useState<Screen | null>({ modal: "garage", from: "game" });
+  const [started, setStarted] = useState(false);
+  const [lobby, setLobby] = useState<Place[]>([]);
   const muted = useSyncExternalStore(audioSubscribe, audioMuted, audioMutedServer);
+  const saved = useSyncExternalStore(subscribeSaved, getSaved, getSavedServer);
+  const loadoutRef = useRef(loadout);
+  const screenRef = useRef(screen);
+
+  useEffect(() => {
+    screenRef.current = screen;
+  }, [screen]);
 
   useEffect(() => {
     let live = true;
-    const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), DATA_TIMEOUT_MS));
-    Promise.race([loadOssData(), timeout]).then((data) => {
-      if (!live) return;
-      setCity({ data, districts: buildDistricts(data, (hashString(run.login.toLowerCase()) % 89) + run.edition) });
+    WorldData.load().then((data) => {
+      if (live) setUniverse({ data, world: new WorldMap(data.sources, data.groups) });
     });
     return () => {
       live = false;
     };
-  }, [run]);
+  }, []);
+
+  const openLobby = useCallback((place: Place, from?: "pause" | "game") => {
+    setLobby([place]);
+    setScreen((current) => ({ modal: "lobby", from: from ?? (current ? current.from : "game") }));
+  }, []);
+
+  const closeScreen = useCallback(() => {
+    setScreen((current) => (!current || current.modal === "pause" || current.from === "game" ? null : { modal: "pause", from: "game" }));
+    setLobby([]);
+  }, []);
+
+  // The engine reports keys and taps it cannot act on itself; the ref keeps the handler current.
+  const onRequest = useCallback(
+    (request: GameRequest) => {
+      const current = screenRef.current;
+      if (request.type === "menu") {
+        if (!current) setScreen({ modal: "pause", from: "game" });
+        else if (current.modal === "garage" && !started) return;
+        else closeScreen();
+      } else if (current) {
+        return;
+      } else if (request.type === "map") {
+        setScreen({ modal: "map", from: "game" });
+      } else if (request.type === "profile") {
+        openLobby({ kind: "user", name: request.login }, "game");
+      } else if (request.info.entry) {
+        openLobby({ kind: request.info.entry.kind, name: request.info.entry.name }, "game");
+      } else {
+        setScreen({ modal: "news", from: "game" });
+      }
+    },
+    [closeScreen, openLobby, started],
+  );
+  const requestRef = useRef(onRequest);
+  useEffect(() => {
+    requestRef.current = onRequest;
+  }, [onRequest]);
 
   useEffect(() => {
     const container = stageRef.current;
-    if (!container || !city) return;
+    if (!container || !universe) return;
     let engine: GameEngine;
     try {
       engine = new GameEngine({
         container,
         year: run.year,
         plan: run.plan,
-        districts: city.districts,
+        world: universe.world,
+        data: universe.data,
+        loadout: loadoutRef.current,
         palette: run.palette,
         fonts: CANVAS_FONTS,
         login: run.login,
         tier: detectTier(),
         reducedMotion: prefersReducedMotion(),
+        showroom: true,
         onHud: setHud,
         onEvent: playSfx,
+        onRequest: (request) => requestRef.current(request),
         onFinish: setResult,
         onContextLost: () => setLost(true),
       });
@@ -120,15 +183,41 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
       return;
     }
     engineRef.current = engine;
+    engine.setPaused(true);
     engine.start();
     const audio = getAudio();
     audio.play(composeScore(run.year, run.login, "synthwave", SCORE_SECONDS), { loop: true });
+    let live = true;
+    // Billboards carry real headlines when the pulse route answers; otherwise they keep the house tips.
+    fetchPulse()
+      .then((pulse) => {
+        if (live) engine.setHeadlines(pulseHeadlines(pulse));
+      })
+      .catch(() => undefined);
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __gta?: GameEngine }).__gta = engine;
     return () => {
+      live = false;
       audio.stop();
       engine.dispose();
       engineRef.current = null;
     };
-  }, [run, city]);
+  }, [run, universe]);
+
+  const ready = hud !== null;
+  // One place decides whether the engine simulates: any overlay pauses it; the garage keeps it drawing.
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !ready) return;
+    engine.setShowroom(screen?.modal === "garage");
+    engine.setPaused(screen !== null);
+  }, [screen, ready]);
+
+  const changeLoadout = useCallback((next: Loadout) => {
+    loadoutRef.current = next;
+    setLoadout(next);
+    saveLoadout(next);
+    engineRef.current?.setLoadout(next);
+  }, []);
 
   const skip = useCallback(() => {
     const engine = engineRef.current;
@@ -144,11 +233,13 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
     onExit();
   }, [onExit]);
 
-  const togglePause = useCallback(() => {
-    setDirectory(false);
-    engineRef.current?.togglePause();
+  const togglePause = useCallback(() => setScreen((current) => (current ? null : { modal: "pause", from: "game" })), []);
+  const open = useCallback((modal: Modal) => setScreen((current) => ({ modal, from: current?.modal === "pause" ? "pause" : (current?.from ?? "game") })), []);
+  const finishRun = useCallback(() => {
+    setScreen(null);
+    engineRef.current?.setPaused(false);
+    engineRef.current?.finish();
   }, []);
-  const finishRun = useCallback(() => engineRef.current?.finish(), []);
   const toggleMute = useCallback(() => getAudio().setMuted(!getAudio().isMuted()), []);
   const dismissCard = useCallback(() => engineRef.current?.clearSelection(), []);
   const controls = useMemo<DriveControls>(
@@ -160,34 +251,86 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
     [],
   );
 
-  const paused = hud?.paused && !result && !lost;
+  const travel = useCallback((regionId: string, index: number | null) => {
+    if (engineRef.current?.travelTo(regionId, index)) {
+      setLobby([]);
+      setScreen(null);
+    }
+  }, []);
+
+  const driveToHit = useCallback((hit: SearchHit) => travel(hit.regionId, hit.index), [travel]);
+
+  const place = lobby.length ? lobby[lobby.length - 1] : null;
+  const canTravel = hud ? hud.phase !== "mission" : false;
+  // "Drive there" is offered when the place is in a shard that is already in memory.
+  const placeHit = useMemo(() => (place && universe ? universe.data.locate(place.kind, place.name) : null), [place, universe]);
+
+  const overlays = !result && !lost && universe && hud ? screen : null;
+  const modal = overlays?.modal ?? null;
 
   return (
     <>
       <div ref={stageRef} className={styles.stage} />
-      {!city || (!hud && !lost) ? (
+      {!universe || (!hud && !lost) ? (
         <div className={styles.loading}>
-          <p className={styles.mono}>Paving the streets with your commits…</p>
+          <p className={styles.mono}>Charting the islands and paving the streets with your commits…</p>
         </div>
       ) : null}
-      {hud && !result && !lost ? (
-        <Hud hud={hud} palette={palette} coarse={coarse} muted={muted} controls={controls} onPause={togglePause} onMute={toggleMute} onSkip={skip} onDismissCard={dismissCard} />
+      {hud && universe && !result && !lost && modal === null ? (
+        <Hud
+          hud={hud}
+          world={universe.world}
+          palette={palette}
+          coarse={coarse}
+          muted={muted}
+          controls={controls}
+          onPause={togglePause}
+          onMute={toggleMute}
+          onSkip={skip}
+          onDismissCard={dismissCard}
+          onEnter={() => engineRef.current?.interact()}
+          onFoot={() => engineRef.current?.toggleFoot()}
+          onMap={() => open("map")}
+        />
       ) : null}
-      {paused && !directory ? (
+      {modal === "garage" ? (
+        <Garage
+          loadout={loadout}
+          first={!started}
+          onChange={changeLoadout}
+          onClose={() => {
+            setStarted(true);
+            closeScreen();
+          }}
+        />
+      ) : null}
+      {modal === "pause" ? (
         <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Paused">
           <section className={`${styles.glass} ${styles.panel}`}>
-            <p className={styles.mono}>Engine idling</p>
+            <p className={styles.mono}>Engine idling · {hud?.district}</p>
             <h2>Paused</h2>
-            <p className={styles.lede}>Finish now to get your grade for the months so far, or look up who lives in this city.</p>
-            <div className={styles.actions}>
-              <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={togglePause} autoFocus>
+            <p className={styles.lede}>Finish now to get your grade for the months so far, or look around the world first.</p>
+            <div className={styles.menu}>
+              <button type="button" className={`${styles.btn} ${styles.primary} ${styles.menuWide}`} onClick={togglePause} autoFocus>
                 Resume
+              </button>
+              <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={() => open("map")}>
+                World map
+              </button>
+              <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={() => open("directory")}>
+                Directory
+              </button>
+              <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={() => open("news")}>
+                GitHub Today
+              </button>
+              <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={() => open("saved")}>
+                Saved places{saved.length ? ` (${saved.length})` : ""}
+              </button>
+              <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={() => open("garage")}>
+                Garage
               </button>
               <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={finishRun}>
                 Finish run
-              </button>
-              <button type="button" className={`${styles.btn} ${styles.secondary}`} onClick={() => setDirectory(true)}>
-                City directory
               </button>
               <button type="button" className={`${styles.btn} ${styles.ghost}`} onClick={skip}>
                 Skip to my wrap
@@ -199,11 +342,37 @@ export default function GameView({ year, login, palette, coarse, edition, onFini
           </section>
         </div>
       ) : null}
-      {paused && directory ? <Directory data={city?.data ?? null} onClose={() => setDirectory(false)} /> : null}
+      {modal === "directory" && universe ? (
+        <Directory data={universe.data} world={universe.world} canTravel={canTravel} onEnter={(target) => openLobby(target)} onDrive={driveToHit} onClose={closeScreen} />
+      ) : null}
+      {modal === "map" && universe && hud ? (
+        <WorldMapView
+          world={universe.world}
+          data={universe.data}
+          palette={palette}
+          at={{ x: hud.x, z: hud.z, heading: hud.heading, targetX: hud.targetX, targetZ: hud.targetZ, hasTarget: hud.phase === "roam" }}
+          canTravel={canTravel}
+          onTravel={(regionId) => travel(regionId, null)}
+          onClose={closeScreen}
+        />
+      ) : null}
+      {modal === "news" ? <NewsBoard onClose={closeScreen} onVisit={(target) => openLobby(target)} /> : null}
+      {modal === "saved" ? <SavedPlaces onEnter={(target) => openLobby(target)} onClose={closeScreen} /> : null}
+      {modal === "lobby" && place ? (
+        <Lobby
+          key={`${place.kind}:${place.name}`}
+          place={place}
+          canGoBack={lobby.length > 1}
+          onBack={() => setLobby((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack))}
+          onClose={closeScreen}
+          onVisit={(target) => setLobby((stack) => [...stack, target])}
+          onDriveThere={placeHit && canTravel ? () => travel(placeHit.regionId, placeHit.index) : undefined}
+        />
+      ) : null}
       {lost && !result ? (
         <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Graphics unavailable">
           <section className={`${styles.glass} ${styles.panel}`}>
-            <p className={styles.mono}>Signal lost over Commit Isle</p>
+            <p className={styles.mono}>Signal lost over the islands</p>
             <h2>The city went dark</h2>
             <p className={styles.lede}>This device stopped drawing the 3D scene. Your wrap is safe and ready.</p>
             <div className={styles.actions}>

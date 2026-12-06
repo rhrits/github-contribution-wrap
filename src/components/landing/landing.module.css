@@ -37,10 +37,6 @@
   color: var(--accent-text);
 }
 
-.mastHide {
-  display: none;
-}
-
 .mastCredit {
   flex: none;
   margin-block: -8px;
@@ -71,9 +67,10 @@
   grid-template-areas:
     "copy"
     "slip"
+    "gta"
     "scene";
   gap: var(--space-5);
-  padding: var(--space-5) 0 var(--space-8);
+  padding: var(--space-5) 0 var(--space-7);
 }
 
 .copy {
@@ -147,14 +144,6 @@
   padding: var(--space-4) var(--space-4) calc(var(--space-4) + 12px);
   border-radius: 4px 4px 0 0;
   background-color: var(--paper-hi);
-}
-
-.slipHead {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding-bottom: 8px;
-  border-bottom: 1.5px dashed var(--line-strong);
 }
 
 .slipLabel {
@@ -278,7 +267,7 @@
 .ticket > span:last-child {
   display: flex;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 14px;
 }
 
 .ticket:hover:not(:disabled) {
@@ -296,53 +285,185 @@
   cursor: not-allowed;
 }
 
-.ticketNo {
+/* ---------- Git GTA band ---------- */
+
+.gta {
+  grid-area: gta;
+  min-width: 0;
+  padding: var(--space-2) 6px 6px 0;
+}
+
+.gtaPanel {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(160deg, #0d1117 0%, #141a33 55%, #2a1b4d 100%);
+  color: #f0f6fc;
+  box-shadow: 6px 7px 0 #26a641, 6px 7px 0 2px var(--ink);
+}
+
+.gtaArt {
+  min-height: 190px;
+  border-bottom: 2px solid #26a641;
+}
+
+.gtaText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4) var(--space-5);
+  min-width: 0;
+}
+
+.gtaKicker {
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  border-right: 1.5px dashed var(--ink);
-  background: var(--a3);
-  color: var(--sticker-ink);
-  font-size: 0.62rem;
-  border-radius: 5px 0 0 5px;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7ee787;
+}
+
+.gtaNew {
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: #39d353;
+  color: #04070d;
+  transform: rotate(-4deg);
+}
+
+.gtaTitle {
+  margin: 0;
+  font-family: var(--fs);
+  font-size: clamp(3.4rem, 2rem + 9vw, 7rem);
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  color: #39d353;
+  text-shadow: 0.05em 0.05em 0 #ff6a3d, 0.1em 0.1em 0 #04070d;
+}
+
+.gtaLine {
+  max-width: 26rem;
+  margin: 0;
+  font-size: var(--step-1);
+  line-height: 1.35;
+}
+
+.gtaChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gtaChips li {
+  padding: 5px 10px;
+  border: 1.5px solid rgb(126 231 135 / 0.6);
+  border-radius: var(--radius-pill);
+  background: rgb(57 211 83 / 0.12);
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.gtaCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-5);
+  border: 2px solid #04070d;
+  border-radius: var(--radius-md);
+  background: #39d353;
+  color: #04070d;
+  font-family: var(--fd);
+  font-size: var(--step-1);
+  box-shadow: 4px 5px 0 #ff6a3d;
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
+}
+
+.gtaCtaLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gtaCta > svg {
+  flex: none;
+}
+
+.gtaCta:hover:not(:disabled) {
+  transform: translate(-1px, -2px);
+  box-shadow: 6px 8px 0 #ff6a3d;
+}
+
+.gtaCta:active:not(:disabled) {
+  transform: translate(2px, 3px);
+  box-shadow: 1px 1px 0 #ff6a3d;
+}
+
+.gtaCta:focus-visible {
+  outline: 3px solid #f0f6fc;
+  outline-offset: 3px;
+}
+
+.gtaCta:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gtaHint {
+  margin: 0;
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  letter-spacing: 0.04em;
+  color: #c9d1d9;
+}
+
+.gtaHint[data-on] {
+  color: #ffd866;
+  font-weight: 700;
 }
 
 /* ---------- Sections ---------- */
 
 .section {
-  padding: var(--space-8) 0 var(--space-6);
+  padding: var(--space-6) 0 var(--space-6);
   border-top: 2px solid var(--ink);
 }
 
-.sectionHead {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-bottom: var(--space-6);
-}
-
-.sectionHead > p:first-child {
-  margin: 0;
-  color: var(--ink-soft);
-}
-
 .sectionTitle {
-  margin: 0;
-  font-size: var(--step-4);
-}
-
-.sectionLede {
-  max-width: 36rem;
-  margin: var(--space-2) 0 0;
-  font-size: var(--step-1);
+  margin: 0 0 var(--space-5);
+  font-size: var(--step-3);
 }
 
 .features {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-7);
+  gap: var(--space-6);
   margin: 0;
-  padding: 0;
+  padding: var(--space-2) 0 0;
   list-style: none;
 }
 
@@ -350,8 +471,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-6) var(--space-4) var(--space-5);
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4) var(--space-4);
   border: 1.5px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background-color: var(--paper-hi);
@@ -384,24 +505,13 @@
 .featureText {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-2);
-}
-
-.featureMeta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-}
-
-.featureMeta > :first-child {
-  font-size: var(--step-3);
-  color: var(--accent-text);
 }
 
 .featureTitle {
   margin: 0;
-  font-size: var(--step-3);
+  font-size: var(--step-2);
 }
 
 .featureBody {
@@ -409,25 +519,21 @@
   color: var(--ink);
 }
 
-/* Formats */
+/* Format frames ("Every size" card) */
 
-.formats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--space-5) var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--space-4);
 }
 
-.format {
+.size {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  text-align: center;
-  min-width: 0;
 }
 
 .frame {
@@ -458,47 +564,40 @@
   opacity: 0.85;
 }
 
-.formatName {
-  font-weight: 700;
-  font-size: var(--step--1);
-  line-height: 1.2;
-}
-
 /* How it works */
 
-.howGrid {
+.steps {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-}
-
-.steps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-3);
   margin: 0;
-  padding: calc(var(--space-6) + 6px) var(--space-5);
+  padding: 0;
   list-style: none;
-  background-color: var(--paper-hi);
 }
 
 .step {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  display: flex;
+  align-items: center;
   gap: var(--space-3);
-  align-items: start;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--paper-hi);
+  box-shadow: 3px 3px 0 var(--ink);
 }
 
 .stepNo {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   border: 2px solid var(--ink);
   border-radius: 50%;
   background: var(--a3);
   color: var(--sticker-ink);
-  font-size: 1.6rem;
+  font-size: 1.35rem;
   line-height: 1;
 }
 
@@ -506,46 +605,26 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 6px 0 4px;
-  font-size: var(--step-1);
+  min-width: 0;
   font-weight: 700;
+  line-height: 1.25;
 }
 
-.stepBody {
-  margin: 0;
-  color: var(--ink);
+.stepTitle > svg {
+  flex: none;
 }
 
-.noteWrap {
-  position: relative;
-  isolation: isolate;
-  align-self: center;
-  padding: var(--space-5) var(--space-3);
-}
-
-.noteFire {
-  position: absolute;
-  inset: 8% 10% -4%;
-  z-index: -1;
-  border-radius: 50%;
-}
-
-.note {
+.privacy {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-}
-
-.noteText {
-  margin: 0;
-  font-size: var(--step-1);
-}
-
-.noteSmall {
-  margin: 0;
+  align-items: center;
+  gap: 8px;
+  margin: var(--space-4) 0 0;
   font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.privacy > svg {
+  flex: none;
 }
 
 /* AI wrap entry */
@@ -597,23 +676,10 @@
   border-radius: 50%;
 }
 
-.aiText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .aiTitle {
   font-family: var(--fd);
   font-size: var(--step-1);
   line-height: 1.15;
-}
-
-.aiBody {
-  font-size: var(--step--1);
-  line-height: 1.35;
-  opacity: 0.86;
 }
 
 .aiGo {
@@ -652,16 +718,6 @@
 
 /* ---------- Breakpoints ---------- */
 
-@media (min-width: 560px) {
-  .mastHide {
-    display: inline;
-  }
-
-  .formats {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
 @media (min-width: 760px) {
   .mastLink {
     display: inline-flex;
@@ -675,13 +731,30 @@
     gap: var(--space-5);
   }
 
-  .feature {
-    padding: var(--space-7) var(--space-5) var(--space-5);
+  .steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .howGrid {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    align-items: center;
+  .gtaPanel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+
+  .gtaArt {
+    order: 2;
+    min-height: 380px;
+    border-bottom: 0;
+    border-left: 2px solid #26a641;
+  }
+
+  .gtaText {
+    justify-content: center;
+    padding: var(--space-7) var(--space-6);
+  }
+
+  .gtaCta {
+    width: auto;
+    min-width: 260px;
+    max-width: 100%;
   }
 
   .footer {
@@ -697,8 +770,9 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
     grid-template-areas:
       "copy scene"
-      "slip scene";
-    grid-template-rows: auto 1fr;
+      "slip scene"
+      "gta gta";
+    grid-template-rows: auto 1fr auto;
     column-gap: var(--space-8);
     row-gap: var(--space-6);
     padding-top: var(--space-7);

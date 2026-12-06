@@ -74,16 +74,16 @@ export function GameLauncher({ year, login, palette, onFinish, onExit }: GameLau
   const busiest = year.busiestDay;
 
   return (
-    <div className={styles.root} style={gameVars(palette)} role="application" aria-label="Git GTA, a drive through a city built from your year">
+    <div className={styles.root} style={gameVars(palette)} role="application" aria-label="Git GTA, a drive through a world built from open source and your year">
       {stage === "splash" ? (
         <div className={styles.splash}>
           <section className={`${styles.glass} ${styles.splashCard}`}>
             <span className={styles.tape} aria-hidden />
-            <p className={styles.mono}>Commit Isle · Grand Tour, Almanac edition · {year.year}</p>
+            <p className={styles.mono}>Open Source Isles · World Tour, Almanac edition · {year.year}</p>
             <h1 className={styles.title}>Git GTA</h1>
             <p className={styles.lede}>
-              A small city built from open source, with streets paved in your {year.year} contribution graph. Drive to each month&apos;s gate, then
-              grab that month&apos;s cubes before the clock runs out.
+              An open world built from real repositories and people, with streets paved in your {year.year} contribution graph. Drive to each
+              month&apos;s gate and grab its cubes before the clock runs out, or just roam: walk into any building, cross the bridges, read the news.
             </p>
             <div className={styles.chips}>
               <span className={`${styles.chip} ${styles.mono}`}>{year.total.toLocaleString("en-US")} contributions</span>
@@ -100,7 +100,7 @@ export function GameLauncher({ year, login, palette, onFinish, onExit }: GameLau
                     <span className={styles.key}>Gas · Brake</span> right thumb; brake again to reverse
                   </li>
                   <li>
-                    <span className={styles.key}>Push</span> a burst of speed, charged by cubes
+                    <span className={styles.key}>Enter · Step out · Map</span> buttons above the pedals
                   </li>
                 </>
               ) : (
@@ -112,18 +112,21 @@ export function GameLauncher({ year, login, palette, onFinish, onExit }: GameLau
                     <span className={styles.key}>Space</span> push: a burst of speed, charged by cubes
                   </li>
                   <li>
-                    <span className={styles.key}>Esc</span> menu, finish run, city directory
+                    <span className={styles.key}>Enter · F · M</span> walk into a building, step out of the car, world map
+                  </li>
+                  <li>
+                    <span className={styles.key}>Esc</span> menu: directory, garage, news, saved places
                   </li>
                 </>
               )}
               <li>
-                <span className={styles.key}>Buildings</span> real repos and people: drive up or tap one to visit it
+                <span className={styles.key}>Buildings</span> real repos and people: pull up, then go inside
               </li>
               <li>
                 <span className={styles.key}>Combos</span> chain cubes for up to ×8; traffic and red barriers reset it
               </li>
             </ul>
-            <p className={styles.hand}>Pip here, riding on the roof. No game over in this town: run out of time and we just roll on to the next month.</p>
+            <p className={styles.hand}>Pip here, riding on the roof. No game over in this world: run out of time and we just roll on to the next month.</p>
             <div className={styles.actions}>
               <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={start} onPointerEnter={() => void loadView()}>
                 Start driving

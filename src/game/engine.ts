@@ -1,26 +1,50 @@
-import { Box3, BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
-import { hashString } from "@/engine/rng";
+import { Box3, BoxGeometry, Color, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { hash2, hashString } from "@/engine/rng";
 import { formatDay } from "@/lib/wrap/stats";
-import { InputController } from "./input";
-import { BLOCKS_X, BLOCKS_Z, CITY_D, CITY_W, PITCH, ROAD, buildLots, monthAt, routeFor, type Route } from "./layout";
+import { InputController, type InputAction } from "./input";
+import { LOOPS, PITCH, ROAD, routeAt, type Route } from "./layout";
+import { carSpec, type CarSpec, type Loadout } from "./loadout";
 import { AdaptiveResolution, maxPixelRatio } from "./quality";
-import type { BuildingInfo, EngineOptions, GamePhase, Grade, HudState, MonthState, RunResult } from "./types";
-import { createBuildings, type Building } from "./world/buildings";
+import type { BuildingInfo, EngineOptions, GamePhase, Grade, HudState, MonthState, RunResult, Talk } from "./types";
+import type { WorldData } from "./world-data";
+import type { Region, WorldMap } from "./world-map";
+import { createCharacter, type CharacterModel, type Pose } from "./world/character";
+import { createChunks, type Building, type Chunks } from "./world/chunks";
 import { Bin, SEASON_LABEL, SEASON_OF_MONTH, color, type Shared } from "./world/common";
 import { createGround } from "./world/ground";
-import { carGeometry, createPedestrians, createTraffic, createTrees, foliageColor } from "./world/life";
+import { createPedestrians, createTraffic, createTrees, foliageColor, pineColor, type TrafficBounds } from "./world/life";
 import { createPickups, type Barrier, type Stack } from "./world/pickups";
+import { createVehicle, type Vehicle } from "./world/vehicles";
 import { createWeather } from "./world/weather";
 
-const CAR_RADIUS = 1.5;
-const MAX_SPEED = 25;
-const BOOST_SPEED = 37;
 const REVERSE_SPEED = 9;
 const COMBO_WINDOW = 3.4;
 const MAX_MULTIPLIER = 8;
 const BOOST_COST = 1 / 3;
 const GATE_RADIUS = 7.5;
 const NEAR_BUILDING = 11;
+const NEAR_ON_FOOT = 5;
+const FOOT_RADIUS = 0.5;
+const WALK_SPEED = 4.4;
+const RUN_SPEED = 8.4;
+const CAR_REACH = 4.6;
+const TALK_REACH = 3.2;
+const LOGIN = /^[\w-]+$/;
+
+const SMALL_TALK = [
+  "Lovely day for a refactor.",
+  "I only came out for coffee. Three pull requests later…",
+  "Mind the merge conflicts on the corner.",
+  "They say the tallest tower has the most stars.",
+  "My build is green. I'm not touching anything.",
+  "Have you tried turning the cache off and on again?",
+  "I read the README. All of it. Twice.",
+  "Somebody left a TODO on this pavement in 2019.",
+  "Tabs or spaces? Don't answer that out loud here.",
+  "Nice ride. Does it come with tests?",
+  "The newsstand has today's trending repos.",
+  "It works on my street.",
+];
 
 function wrapAngle(a: number) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -29,12 +53,14 @@ function wrapAngle(a: number) {
 }
 
 /**
- * Git GTA: a small open city whose streets are paved with the player's contribution graph.
- * Owns the three.js scene, the car, the month missions and scoring. The React layer only
- * mounts it, feeds touch input and renders the HUD from `onHud`.
+ * Git GTA: an open world of islands whose buildings are real repositories and people, with streets paved in
+ * the player's contribution graph. Owns the three.js scene, the car and the character, the month missions
+ * and scoring. The React layer mounts it, feeds touch input, and renders the HUD and every overlay.
  */
 export class GameEngine {
   readonly input: InputController;
+  readonly world: WorldMap;
+  private readonly data: WorldData;
   private readonly opts: EngineOptions;
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: WebGLRenderer;
@@ -47,37 +73,55 @@ export class GameEngine {
   private readonly time = { value: 0 };
   private readonly seed: number;
 
-  private readonly buildings: Building[];
-  private readonly byBlock: Building[][];
-  private readonly city: ReturnType<typeof createBuildings>;
+  private readonly chunks: Chunks;
+  private readonly ground: ReturnType<typeof createGround>;
   private readonly trees: ReturnType<typeof createTrees>;
   private readonly pedestrians: ReturnType<typeof createPedestrians>;
   private readonly traffic: ReturnType<typeof createTraffic>;
   private readonly pickups: ReturnType<typeof createPickups>;
   private readonly weather: ReturnType<typeof createWeather>;
-  private readonly car = new Group();
-  private readonly carBody: Mesh;
   private readonly mascot: Mesh;
   private readonly foliageWant = new Color();
+  private readonly pineWant = new Color();
+  private vehicle: Vehicle;
+  private character: CharacterModel;
+  private spec: CarSpec;
+  private treeVersion = -1;
 
   private running = false;
   private paused = false;
+  private showroom: boolean;
   private disposed = false;
   private lastTime: number | null = null;
   private hudClock = 0;
   private nearClock = 0;
 
+  /** The car. */
   private x = 0;
   private z = 0;
-  private heading = Math.PI / 2;
-  private camHeading = Math.PI / 2;
+  private heading = 0;
   private speed = 0;
+  private steerSmooth = 0;
+  private pitch = 0;
+  /** The character, when on foot. */
+  private onFoot = false;
+  private fx = 0;
+  private fz = 0;
+  private fHeading = 0;
+  private fSpeed = 0;
+  private stride = 0;
+
+  private camHeading = 0;
+  private camDistance = 9.5;
+  private camHeight = 4.8;
   private boost = 0.34;
   private boostTimer = 0;
   private boostWasHeld = false;
   private bumpCooldown = 0;
   private shake = 0;
   private portrait = false;
+  private orbit = 0.6;
+  private trafficBounds: TrafficBounds = { i0: 0, i1: 0, j0: 0, j1: 0 };
 
   private phase: GamePhase = "roam";
   private step = 0;
@@ -109,18 +153,24 @@ export class GameEngine {
   private pinned: Building | null = null;
   private dismissed: Building | null = null;
   private pinnedUntil = 0;
+  private pendingPin: { region: number; index: number; until: number } | null = null;
+  private talk: Talk | null = null;
 
   private readonly look = new Vector3();
   private readonly ndc = new Vector2();
   private readonly raycaster = new Raycaster();
   private readonly box = new Box3();
   private readonly hit = new Vector3();
+  private readonly spot = { x: 0, z: 0 };
 
   constructor(opts: EngineOptions) {
     this.opts = opts;
+    this.world = opts.world;
+    this.data = opts.data;
     const { container, palette, plan } = opts;
     const tier = opts.tier ?? "high";
     this.reducedMotion = opts.reducedMotion ?? false;
+    this.showroom = opts.showroom ?? false;
     this.seed = hashString(`${opts.login.toLowerCase()}:${plan.year}`);
 
     this.canvas = document.createElement("canvas");
@@ -133,43 +183,39 @@ export class GameEngine {
     this.canvas.addEventListener("webglcontextlost", this.onContextLost);
 
     const shared: Shared = { bin: this.bin, palette, fonts: opts.fonts, tier, reducedMotion: this.reducedMotion, seed: this.seed };
-    const { lots, parks } = buildLots(this.seed % 1000);
-    this.weather = createWeather(shared, this.scene, tier === "low" ? 190 : 270);
-    const ground = createGround(shared, opts.year, this.renderer.capabilities.getMaxAnisotropy());
-    this.city = createBuildings(shared, lots, parks, opts.districts);
-    this.buildings = this.city.buildings;
-    this.byBlock = this.city.byBlock;
-    this.trees = createTrees(shared, parks, this.time);
-    this.pedestrians = createPedestrians(shared);
-    this.traffic = createTraffic(shared);
+    const fogFar = tier === "low" ? 190 : 270;
+    this.weather = createWeather(shared, this.scene, fogFar);
+    this.ground = createGround(shared, opts.year, this.world, this.renderer.capabilities.getMaxAnisotropy());
+    this.chunks = createChunks(shared, this.world, this.data, this.renderer, fogFar * 1.1);
+    this.trees = createTrees(shared, this.time, tier === "low" ? 700 : 1700);
+    this.pedestrians = createPedestrians(shared, (bx, bz) => this.world.islandOfBlock(bx, bz) !== null);
+    this.traffic = createTraffic(shared, () => this.trafficBounds);
     this.pickups = createPickups(shared);
 
-    this.carBody = new Mesh(carGeometry(true), new MeshLambertMaterial({ vertexColors: true, color: color(palette.accents[0]) }));
+    this.spec = carSpec(opts.loadout.car);
+    this.vehicle = createVehicle(opts.loadout.car, opts.loadout.paint, palette.dark);
+    this.character = createCharacter(opts.loadout.character);
     this.mascot = new Mesh(new BoxGeometry(0.62, 0.62, 0.62), new MeshBasicMaterial({ color: color(palette.heat[3]) }));
-    this.mascot.position.set(0, 2.05, -0.25);
-    const shadow = new Mesh(new PlaneGeometry(2.7, 5), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.24, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.04;
-    this.car.add(this.carBody, this.mascot, shadow);
-    this.bin.addTree(this.car);
+    this.bin.addTree(this.mascot);
+    this.vehicle.group.add(this.mascot);
 
-    this.scene.add(this.weather.group, ground.group, this.city.group, this.trees.group, this.pedestrians.mesh, this.traffic.mesh, this.pickups.group, this.car);
-    this.bin.addTree(ground.group);
+    this.scene.add(this.weather.group, this.ground.group, this.chunks.group, this.trees.group, this.pedestrians.mesh, this.traffic.mesh, this.pickups.group, this.vehicle.group, this.character.group);
+
+    const start = this.world.regionSpawn(this.world.regions[0]);
+    this.x = start.x;
+    this.z = start.z;
+    this.heading = start.heading;
+    this.camHeading = start.heading;
+    this.updateBounds();
 
     this.monthStates = Array.from({ length: 12 }, (_, month): MonthState => (plan.order.includes(month) ? 0 : 4));
     this.month = plan.order[0];
-    this.route = routeFor(this.month, this.seed);
+    this.route = this.routeNear(this.x, this.z, this.heading);
     this.enterMonth();
-    this.x = Math.max(8, this.pickups.gateAt.x - 46);
-    this.z = this.pickups.gateAt.z;
-    this.foliageWant.copy(foliageColor(SEASON_OF_MONTH[this.month]));
     this.trees.foliageMaterial.color.copy(this.foliageWant);
+    this.trees.pineMaterial.color.copy(this.pineWant);
 
-    this.input = new InputController(
-      container,
-      () => this.togglePause(),
-      (clientX, clientY) => this.pick(clientX, clientY),
-    );
+    this.input = new InputController(container, this.onAction, (clientX, clientY) => this.pick(clientX, clientY));
     this.resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => this.resize());
     this.resizeObserver?.observe(container);
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -178,12 +224,14 @@ export class GameEngine {
       document.fonts.ready
         .then(() => {
           if (this.disposed) return;
-          this.city.refreshSigns();
+          this.chunks.refreshSigns();
           this.pickups.refresh();
         })
         .catch(() => undefined);
     }
-    this.say(`Drive to the ${plan.months[this.month].label} gate`, "Follow the arrow. The clock starts when you pass under it.", 5);
+    if (!this.showroom) this.greet();
+    this.chunks.update(1, this.x, this.z, true);
+    this.placeActors(0);
     this.placeCamera(1, true);
   }
 
@@ -192,22 +240,51 @@ export class GameEngine {
   start() {
     if (this.disposed || this.running) return;
     this.running = true;
-    this.lastTime = null;
-    this.renderer.setAnimationLoop(this.onFrame);
-  }
-
-  togglePause() {
-    this.setPaused(!this.paused);
+    this.syncLoop();
+    this.emitHud();
   }
 
   setPaused(paused: boolean) {
     if (this.disposed || this.finished || this.paused === paused) return;
     this.paused = paused;
     this.input.reset();
-    this.lastTime = null;
-    if (paused) this.renderer.setAnimationLoop(null);
-    else if (this.running) this.renderer.setAnimationLoop(this.onFrame);
+    this.syncLoop();
     this.emitHud();
+  }
+
+  get isPaused() {
+    return this.paused;
+  }
+
+  /** The garage: the world keeps drawing with the camera circling the car, but nothing moves. */
+  setShowroom(on: boolean) {
+    if (this.disposed || this.showroom === on) return;
+    const first = this.showroom && !on && this.runTime === 0;
+    this.showroom = on;
+    this.input.reset();
+    if (!on) {
+      this.placeActors(0);
+      this.placeCamera(1, true);
+      if (first) this.greet();
+    }
+    this.syncLoop();
+    this.emitHud();
+  }
+
+  setLoadout(loadout: Loadout) {
+    if (this.disposed) return;
+    this.vehicle.group.remove(this.mascot);
+    this.scene.remove(this.vehicle.group, this.character.group);
+    this.vehicle.dispose();
+    this.character.dispose();
+    this.spec = carSpec(loadout.car);
+    this.vehicle = createVehicle(loadout.car, loadout.paint, this.opts.palette.dark);
+    this.character = createCharacter(loadout.character);
+    this.vehicle.group.add(this.mascot);
+    this.scene.add(this.vehicle.group, this.character.group);
+    this.speed = Math.min(this.speed, this.spec.topSpeed);
+    this.placeActors(0);
+    if (this.paused && !this.showroom) this.renderer.render(this.scene, this.camera);
   }
 
   setTouchSteer(value: number) {
@@ -227,6 +304,96 @@ export class GameEngine {
     this.pinned = null;
     this.nearby = null;
     this.emitHud();
+  }
+
+  /** Walk into the building in front of the player, or follow up on a chat. */
+  interact() {
+    if (!this.live()) return;
+    const info = this.info(this.pinned ?? this.nearby);
+    if (info) {
+      this.opts.onEvent?.({ type: "door" });
+      this.opts.onRequest?.({ type: "enter", info });
+    } else if (this.talk?.login) {
+      this.opts.onRequest?.({ type: "profile", login: this.talk.login });
+    }
+  }
+
+  /** Get out of the car, or back in when standing next to it. */
+  toggleFoot() {
+    if (!this.live() || this.phase === "done") return;
+    if (!this.onFoot) {
+      if (Math.abs(this.speed) > 4) {
+        this.say("Slow down first", "Stop the car to step out.", 1.8);
+        return;
+      }
+      this.speed = 0;
+      const side = this.spec.radius + 1.1;
+      this.fx = this.x - Math.cos(this.heading) * side;
+      this.fz = this.z + Math.sin(this.heading) * side;
+      this.fHeading = this.heading;
+      this.fSpeed = 0;
+      this.onFoot = true;
+      this.settleFoot();
+      this.say("On foot", "Walk up to a door and press Enter. Come back to the car to drive on.", 3);
+    } else if (Math.hypot(this.fx - this.x, this.fz - this.z) <= CAR_REACH) {
+      this.onFoot = false;
+      this.talk = null;
+    } else {
+      this.say("The car is parked", `${Math.round(Math.hypot(this.fx - this.x, this.fz - this.z))} m back. Walk to it to drive again.`, 2.4);
+    }
+    this.input.reset();
+    this.emitHud();
+  }
+
+  /** False while a month's clock is running: finish the loop first. */
+  get canTravel() {
+    return !this.finished && this.phase !== "mission";
+  }
+
+  /** Fast travel: puts the car on the street by a region's plaza, or by one entry's building. */
+  travelTo(regionId: string, entryIndex: number | null = null): boolean {
+    if (this.disposed || !this.canTravel) return false;
+    const region = this.world.region(regionId);
+    if (!region) return false;
+    const lot = entryIndex === null ? null : this.world.lotSpawn(region, entryIndex);
+    const at = lot ?? this.world.regionSpawn(region);
+    this.x = at.x;
+    this.z = at.z;
+    this.heading = at.heading;
+    this.camHeading = at.heading;
+    this.speed = 0;
+    this.onFoot = false;
+    this.talk = null;
+    this.nearby = null;
+    this.pinned = null;
+    this.dismissed = null;
+    this.pendingPin = lot && entryIndex !== null ? { region: region.index, index: entryIndex, until: this.time.value + 12 } : null;
+    this.world.constrain(this.x, this.z, 1.8, this.spot);
+    this.x = this.spot.x;
+    this.z = this.spot.z;
+    this.updateBounds();
+    if (this.phase === "roam") {
+      this.route = this.routeNear(this.x, this.z, this.heading);
+      this.layMonth();
+    }
+    this.chunks.update(1, this.x, this.z, true);
+    this.say(`Welcome to ${region.source.title}`, entryIndex !== null && !lot ? "That address has no building here yet, so this is the plaza." : this.world.islands[region.island].name, 3);
+    this.placeActors(0);
+    this.placeCamera(1, true);
+    if (this.paused || this.showroom) this.renderer.render(this.scene, this.camera);
+    this.emitHud();
+    return true;
+  }
+
+  /** Headlines for the in-world billboards. */
+  setHeadlines(lines: string[]) {
+    if (!this.disposed) this.chunks.setHeadlines(lines);
+  }
+
+  /** Streaming counters, for debugging and tests. */
+  get stats() {
+    const info = this.renderer.info;
+    return { ...this.chunks.stats, calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures, shards: this.data.loadedCount };
   }
 
   /** Ends the run now and reports it through onFinish (the "Finish run" button). */
@@ -249,6 +416,8 @@ export class GameEngine {
     this.resizeObserver?.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
+    this.vehicle.dispose();
+    this.character.dispose();
     this.bin.dispose();
     this.renderer.dispose();
     this.canvas.remove();
@@ -256,8 +425,29 @@ export class GameEngine {
 
   /* ---------------- loop ---------------- */
 
+  private live() {
+    return !this.disposed && !this.paused && !this.showroom && !this.finished;
+  }
+
+  private syncLoop() {
+    this.lastTime = null;
+    const on = this.running && (!this.paused || this.showroom);
+    this.renderer.setAnimationLoop(on ? this.onFrame : null);
+  }
+
+  private onAction = (action: InputAction) => {
+    if (action === "menu") {
+      this.opts.onRequest?.({ type: "menu" });
+      return;
+    }
+    if (!this.live()) return;
+    if (action === "map") this.opts.onRequest?.({ type: "map" });
+    else if (action === "foot") this.toggleFoot();
+    else this.interact();
+  };
+
   private onVisibility = () => {
-    if (document.hidden) this.setPaused(true);
+    if (document.hidden && !this.paused && !this.showroom && !this.finished) this.opts.onRequest?.({ type: "menu" });
   };
 
   private onContextLost = (event: Event) => {
@@ -278,6 +468,18 @@ export class GameEngine {
     if (this.paused || !this.running) this.renderer.render(this.scene, this.camera);
   }
 
+  private get px() {
+    return this.onFoot ? this.fx : this.x;
+  }
+
+  private get pz() {
+    return this.onFoot ? this.fz : this.z;
+  }
+
+  private get pHeading() {
+    return this.onFoot ? this.fHeading : this.heading;
+  }
+
   private onFrame = (timeMs: number) => {
     if (this.disposed) return;
     const last = this.lastTime;
@@ -285,40 +487,75 @@ export class GameEngine {
     const frameMs = last === null ? 16.7 : timeMs - last;
     // Slow frames are simulated in several short steps so a struggling device still plays in real time.
     const dt = Math.min(0.25, Math.max(0.001, frameMs / 1000));
-    const steps = Math.ceil(dt / 0.04);
-    const stepDt = dt / steps;
     const ratio = last === null ? null : this.resolution.sample(frameMs);
     if (ratio !== null) this.renderer.setPixelRatio(ratio);
 
+    if (this.showroom) {
+      this.time.value += dt;
+      this.streamWorld(dt);
+      if (!this.reducedMotion) this.orbit += dt * 0.35;
+      this.placeActors(0);
+      let r = Math.min(8, this.vehicle.length * 2 + 3.2) + (this.portrait ? 2 : 0);
+      const ox = Math.sin(this.heading + this.orbit);
+      const oz = Math.cos(this.heading + this.orbit);
+      for (let tries = 0; tries < 3 && this.insideBuilding(this.x + ox * r, this.z + oz * r, 2.6); tries += 1) r *= 0.7;
+      this.camera.position.set(this.x + ox * r, this.portrait ? 3.4 : 2.6, this.z + oz * r);
+      // On a phone the garage sheet covers the lower half, so the car is framed in the upper half.
+      this.look.set(this.x, this.portrait ? -2.4 : 1, this.z);
+      this.camera.lookAt(this.look);
+      this.weather.update(dt, this.time.value, this.camera.position);
+      this.ground.update(this.time.value, this.camera.position.x, this.camera.position.z);
+      this.renderer.render(this.scene, this.camera);
+      this.hudClock += dt;
+      if (this.hudClock > 0.25) {
+        this.hudClock = 0;
+        this.emitHud();
+      }
+      return;
+    }
+
+    const steps = Math.ceil(dt / 0.04);
+    const stepDt = dt / steps;
     if (!this.finished) this.runTime += dt;
+    let travelled = 0;
     for (let i = 0; i < steps; i += 1) {
       this.time.value += stepDt;
-      this.drive(stepDt);
-      this.collide(this.time.value);
+      if (this.onFoot) {
+        this.walk(stepDt);
+        this.collideFoot();
+      } else {
+        const before = this.speed;
+        this.drive(stepDt);
+        travelled += this.speed * stepDt;
+        this.pitch += ((before - this.speed) * 0.012 - this.pitch) * Math.min(1, stepDt * 8);
+        this.collide(this.time.value);
+      }
       this.play(stepDt, this.time.value);
     }
     const time = this.time.value;
 
-    this.pedestrians.update(dt, time, this.x, this.z, this.speed);
-    this.traffic.update(dt, this.x, this.z);
+    this.streamWorld(dt);
+    this.pedestrians.update(dt, time, this.px, this.pz, this.x, this.z, this.onFoot ? 0 : this.speed);
+    this.traffic.update(dt, this.px, this.pz);
     this.pickups.update(time, this.phase === "mission");
     this.updateArrow(time);
 
-    this.trees.foliageMaterial.color.lerp(this.foliageWant, 1 - Math.exp(-dt * 1.2));
-    this.car.position.set(this.x, 0, this.z);
-    this.car.rotation.y = this.heading;
-    this.carBody.rotation.z = this.reducedMotion ? 0 : this.input.steer * Math.min(1, Math.abs(this.speed) / 20) * 0.06;
-    this.mascot.rotation.y = this.reducedMotion ? 0 : time * 2;
-    this.mascot.position.y = 2.05 + (this.reducedMotion ? 0 : Math.sin(time * 4) * 0.06);
+    const lerp = 1 - Math.exp(-dt * 1.2);
+    this.trees.foliageMaterial.color.lerp(this.foliageWant, lerp);
+    this.trees.pineMaterial.color.lerp(this.pineWant, lerp);
+    this.placeActors(travelled);
 
     this.placeCamera(dt, false);
     this.weather.update(dt, time, this.camera.position);
+    this.ground.update(time, this.camera.position.x, this.camera.position.z);
     this.renderer.render(this.scene, this.camera);
 
     this.nearClock += dt;
     if (this.nearClock > 0.2) {
       this.nearClock = 0;
+      this.updateBounds();
       this.findNearby(time);
+      this.findTalk();
     }
     if (this.toast && time > this.toastUntil) this.toast = null;
     this.hudClock += dt;
@@ -332,10 +569,67 @@ export class GameEngine {
     }
   };
 
+  private streamWorld(dt: number) {
+    this.chunks.update(dt, this.px, this.pz);
+    if (this.chunks.treeVersion !== this.treeVersion) {
+      this.treeVersion = this.chunks.treeVersion;
+      this.trees.refill(this.chunks);
+    }
+  }
+
+  private updateBounds() {
+    const island = this.world.islandAt(this.px, this.pz);
+    this.trafficBounds = { i0: island.bx0, i1: island.bx0 + island.w, j0: island.bz0, j1: island.bz0 + island.h };
+  }
+
+  /** Puts the car, the mascot and the character where the simulation says they are. */
+  private placeActors(travelled: number) {
+    const still = this.reducedMotion;
+    const time = this.time.value;
+    const v = this.vehicle;
+    v.group.position.set(this.x, 0, this.z);
+    v.group.rotation.y = this.heading;
+    const steer = this.onFoot || this.showroom ? 0 : this.input.steer;
+    this.steerSmooth += (steer - this.steerSmooth) * 0.25;
+    const lean = Math.min(1, Math.abs(this.speed) / 20);
+    const roll = still ? 0 : this.steerSmooth * lean * (v.seat ? -0.3 : 0.07);
+    v.animate(travelled, this.steerSmooth, roll, still ? 0 : Math.max(-0.05, Math.min(0.05, this.pitch)));
+    v.setBraking(!this.onFoot && !this.showroom && this.input.throttle < 0);
+    this.mascot.visible = v.roof > 0;
+    this.mascot.position.set(0, v.roof + 0.42 + (still ? 0 : Math.sin(time * 4) * 0.06), -0.25);
+    this.mascot.rotation.y = still ? 0 : time * 2;
+
+    const c = this.character;
+    let pose: Pose = "idle";
+    if (this.showroom) {
+      c.group.visible = true;
+      const side = this.spec.radius + 1.3;
+      c.group.position.set(this.x - Math.cos(this.heading) * side, 0, this.z + Math.sin(this.heading) * side);
+      c.group.rotation.set(0, this.heading + this.orbit, 0);
+      c.setShadow(true);
+    } else if (this.onFoot) {
+      c.group.visible = true;
+      c.group.position.set(this.fx, 0, this.fz);
+      c.group.rotation.set(0, this.fHeading, 0);
+      c.setShadow(true);
+      pose = Math.abs(this.fSpeed) < 0.3 ? "idle" : Math.abs(this.fSpeed) > WALK_SPEED + 0.5 ? "run" : "walk";
+    } else if (v.seat) {
+      c.group.visible = true;
+      c.group.position.set(this.x + Math.sin(this.heading) * v.seat.z, v.seat.y - 0.76, this.z + Math.cos(this.heading) * v.seat.z);
+      c.group.rotation.set(0, this.heading, roll);
+      c.setShadow(false);
+      pose = "sit";
+    } else {
+      c.group.visible = false;
+    }
+    c.animate(pose, this.stride, still);
+  }
+
   /* ---------------- driving ---------------- */
 
   private drive(dt: number) {
     const input = this.input;
+    const spec = this.spec;
     const held = input.boostHeld;
     if ((held && !this.boostWasHeld) || input.consumeBoost()) {
       if (this.boost >= BOOST_COST && this.boostTimer <= 0 && this.phase !== "done") {
@@ -351,9 +645,9 @@ export class GameEngine {
 
     let throttle = this.phase === "done" ? 0 : input.throttle;
     if (boosting && throttle >= 0) throttle = 1;
-    const top = boosting ? BOOST_SPEED : MAX_SPEED;
+    const top = boosting ? spec.boostSpeed : spec.topSpeed;
     if (throttle > 0) {
-      this.speed += (this.speed < 0 ? 34 : boosting ? 30 : 15) * dt;
+      this.speed += (this.speed < 0 ? 34 : boosting ? spec.accel * 2 : spec.accel) * dt;
     } else if (throttle < 0) {
       this.speed -= (this.speed > 0.5 ? 36 : 10) * dt;
     } else {
@@ -363,11 +657,27 @@ export class GameEngine {
     if (this.speed > top) this.speed = Math.max(top, this.speed - 20 * dt);
     if (this.speed < -REVERSE_SPEED) this.speed = -REVERSE_SPEED;
 
-    const grip = Math.min(1, Math.abs(this.speed) / 7) * (1 - 0.42 * Math.min(1, Math.abs(this.speed) / BOOST_SPEED));
+    const grip = Math.min(1, Math.abs(this.speed) / 7) * (1 - (1 - spec.grip) * Math.min(1, Math.abs(this.speed) / spec.boostSpeed));
     const steer = this.phase === "done" ? 0 : input.steer;
-    this.heading = wrapAngle(this.heading - steer * 2.35 * grip * Math.sign(this.speed) * dt);
+    this.heading = wrapAngle(this.heading - steer * spec.turn * grip * Math.sign(this.speed) * dt);
     this.x += Math.sin(this.heading) * this.speed * dt;
     this.z += Math.cos(this.heading) * this.speed * dt;
+  }
+
+  private walk(dt: number) {
+    const input = this.input;
+    const throttle = this.phase === "done" ? 0 : input.throttle;
+    // The touch pedal has no run button, so it jogs.
+    const top = input.boostHeld ? RUN_SPEED : input.touch.gas ? 6.4 : WALK_SPEED;
+    const want = throttle > 0 ? top : throttle < 0 ? -WALK_SPEED * 0.6 : 0;
+    this.fSpeed += (want - this.fSpeed) * Math.min(1, dt * 9);
+    if (Math.abs(this.fSpeed) < 0.05 && want === 0) this.fSpeed = 0;
+    this.fHeading = wrapAngle(this.fHeading - (this.phase === "done" ? 0 : input.steer) * 2.9 * dt);
+    this.fx += Math.sin(this.fHeading) * this.fSpeed * dt;
+    this.fz += Math.cos(this.fHeading) * this.fSpeed * dt;
+    this.stride += Math.abs(this.fSpeed) * dt * 2.6;
+    // A queued boost tap is a car thing; do not let it fire the moment the player gets back in.
+    input.consumeBoost();
   }
 
   private crash(strength: number) {
@@ -378,92 +688,161 @@ export class GameEngine {
     this.opts.onEvent?.({ type: "crash" });
   }
 
-  private collide(time: number) {
-    // Buildings: the car is a circle against the footprints of the block it is on.
-    const bx = Math.floor(this.x / PITCH);
-    const bz = Math.floor(this.z / PITCH);
-    if (bx >= 0 && bx < BLOCKS_X && bz >= 0 && bz < BLOCKS_Z && this.x - bx * PITCH > ROAD - CAR_RADIUS && this.z - bz * PITCH > ROAD - CAR_RADIUS) {
-      for (const b of this.byBlock[bz * BLOCKS_X + bx]) {
-        const cx = Math.max(b.x - b.hw, Math.min(b.x + b.hw, this.x));
-        const cz = Math.max(b.z - b.hd, Math.min(b.z + b.hd, this.z));
-        let dx = this.x - cx;
-        let dz = this.z - cz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= CAR_RADIUS * CAR_RADIUS) continue;
-        let depth: number;
-        if (d2 > 1e-6) {
-          const d = Math.sqrt(d2);
-          dx /= d;
-          dz /= d;
-          depth = CAR_RADIUS - d;
+  /**
+   * Pushes a circle out of the building footprints of the block it is on. Returns the push direction of
+   * the deepest contact in `spot` (unit vector) and true when anything was hit.
+   */
+  private pushOut(x: number, z: number, radius: number, out: { x: number; z: number; nx: number; nz: number }) {
+    out.x = x;
+    out.z = z;
+    out.nx = 0;
+    out.nz = 0;
+    const bx = Math.floor(x / PITCH);
+    const bz = Math.floor(z / PITCH);
+    if (x - bx * PITCH <= ROAD - radius || z - bz * PITCH <= ROAD - radius) return false;
+    const list = this.chunks.blockBuildings(bx, bz);
+    if (!list) return false;
+    let touched = false;
+    for (const b of list) {
+      const cx = Math.max(b.x - b.hw, Math.min(b.x + b.hw, out.x));
+      const cz = Math.max(b.z - b.hd, Math.min(b.z + b.hd, out.z));
+      let dx = out.x - cx;
+      let dz = out.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= radius * radius) continue;
+      let depth: number;
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        dx /= d;
+        dz /= d;
+        depth = radius - d;
+      } else {
+        // Centre is inside the footprint: leave through the nearest wall.
+        const toX = b.hw - Math.abs(out.x - b.x);
+        const toZ = b.hd - Math.abs(out.z - b.z);
+        if (toX < toZ) {
+          dx = out.x >= b.x ? 1 : -1;
+          dz = 0;
+          depth = toX + radius;
         } else {
-          // Centre is inside the footprint: leave through the nearest wall.
-          const toX = b.hw - Math.abs(this.x - b.x);
-          const toZ = b.hd - Math.abs(this.z - b.z);
-          if (toX < toZ) {
-            dx = this.x >= b.x ? 1 : -1;
-            dz = 0;
-            depth = toX + CAR_RADIUS;
-          } else {
-            dx = 0;
-            dz = this.z >= b.z ? 1 : -1;
-            depth = toZ + CAR_RADIUS;
-          }
+          dx = 0;
+          dz = out.z >= b.z ? 1 : -1;
+          depth = toZ + radius;
         }
-        this.x += dx * depth;
-        this.z += dz * depth;
-        const impact = -(Math.sin(this.heading) * dx + Math.cos(this.heading) * dz) * Math.sign(this.speed);
-        if (impact > 0.55 && Math.abs(this.speed) > 13) {
-          this.speed *= -0.22;
-          this.crash(0.5);
-        } else if (impact > 0) {
-          this.speed *= 1 - Math.min(1, impact) * 0.5;
-        }
+      }
+      out.x += dx * depth;
+      out.z += dz * depth;
+      out.nx = dx;
+      out.nz = dz;
+      touched = true;
+    }
+    return touched;
+  }
+
+  private readonly contact = { x: 0, z: 0, nx: 0, nz: 0 };
+
+  private collide(time: number) {
+    const spec = this.spec;
+    if (this.pushOut(this.x, this.z, spec.radius, this.contact)) {
+      this.x = this.contact.x;
+      this.z = this.contact.z;
+      const impact = -(Math.sin(this.heading) * this.contact.nx + Math.cos(this.heading) * this.contact.nz) * Math.sign(this.speed);
+      if (impact > 0.55 && Math.abs(this.speed) > 13) {
+        this.speed *= -0.22;
+        this.crash(0.5);
+      } else if (impact > 0) {
+        this.speed *= 1 - Math.min(1, impact) * 0.5;
       }
     }
 
-    const margin = 1.8;
-    const cx = Math.max(margin, Math.min(CITY_W - margin, this.x));
-    const cz = Math.max(margin, Math.min(CITY_D - margin, this.z));
-    if (cx !== this.x || cz !== this.z) {
-      this.x = cx;
-      this.z = cz;
+    if (this.world.constrain(this.x, this.z, Math.max(1.2, spec.radius), this.spot)) {
+      this.x = this.spot.x;
+      this.z = this.spot.z;
       this.speed *= 0.9;
     }
 
     for (const barrier of this.barriers) {
-      if (barrier.hitAt >= 0 || Math.hypot(barrier.x - this.x, barrier.z - this.z) > 2.3) continue;
+      if (barrier.hitAt >= 0 || Math.hypot(barrier.x - this.x, barrier.z - this.z) > spec.radius + 0.8) continue;
       barrier.hitAt = time;
-      this.speed *= 0.45;
+      this.speed *= 0.45 + spec.weight * 0.3;
       this.crash(0.4);
       if (this.phase === "mission") this.say("Merge conflict!", "Combo reset. Steer round the red barriers.", 2);
     }
 
+    const reach = spec.radius + 1.4;
     for (const other of this.traffic.cars) {
       const dx = this.x - other.x;
       const dz = this.z - other.z;
       const d = Math.hypot(dx, dz);
-      if (d >= 2.9 || d < 1e-4) continue;
-      const push = 2.9 - d;
+      if (d >= reach || d < 1e-4) continue;
+      const push = reach - d;
       this.x += (dx / d) * push;
       this.z += (dz / d) * push;
       if (this.bumpCooldown > 0) continue;
       this.bumpCooldown = 0.9;
       other.stun = 1.3;
       const closing = -(Math.sin(this.heading) * dx + Math.cos(this.heading) * dz) / d;
-      this.speed *= closing * Math.sign(this.speed) > 0.3 ? -0.25 : 0.6;
+      this.speed *= closing * Math.sign(this.speed) > 0.3 ? -0.25 * (1 - spec.weight * 0.5) : 0.6 + spec.weight * 0.3;
       this.crash(0.6);
     }
   }
 
+  private collideFoot() {
+    if (this.pushOut(this.fx, this.fz, FOOT_RADIUS, this.contact)) {
+      this.fx = this.contact.x;
+      this.fz = this.contact.z;
+    }
+    // The parked car and passing traffic are solid; neither hurts.
+    const blockers: { x: number; z: number; r: number }[] = [{ x: this.x, z: this.z, r: this.spec.radius * 0.8 + FOOT_RADIUS }];
+    for (const other of this.traffic.cars) blockers.push({ x: other.x, z: other.z, r: 1.6 + FOOT_RADIUS });
+    for (const blocker of blockers) {
+      const dx = this.fx - blocker.x;
+      const dz = this.fz - blocker.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= blocker.r || d < 1e-4) continue;
+      this.fx += (dx / d) * (blocker.r - d);
+      this.fz += (dz / d) * (blocker.r - d);
+    }
+    this.settleFoot();
+  }
+
+  private settleFoot() {
+    this.world.constrain(this.fx, this.fz, 0.7, this.spot);
+    this.fx = this.spot.x;
+    this.fz = this.spot.z;
+  }
+
   /* ---------------- missions ---------------- */
 
-  private enterMonth() {
-    const month = this.opts.plan.months[this.month];
-    this.route = routeFor(this.month, this.seed);
-    const laid = this.pickups.setMonth(month, this.route, this.opts.plan.year);
+  /** A loop of streets a couple of blocks ahead of (x, z), kept on the island the player is on. */
+  private routeNear(x: number, z: number, heading: number): Route {
+    const island = this.world.islandAt(x, z);
+    const [w, d] = this.step === 0 ? LOOPS[0] : LOOPS[Math.floor(hash2(this.month * 31 + 7, this.seed) * LOOPS.length) % LOOPS.length];
+    const pi = Math.round((x - ROAD / 2) / PITCH);
+    const pj = Math.round((z - ROAD / 2) / PITCH);
+    const fx = Math.round(Math.sin(heading));
+    const fz = Math.round(Math.cos(heading));
+    const clampI = (i: number) => Math.max(island.bx0, Math.min(island.bx0 + island.w - w, i));
+    const clampJ = (j: number) => Math.max(island.bz0, Math.min(island.bz0 + island.h - d, j));
+    const i0 = clampI(pi + fx * 2 - (fx < 0 ? w - 1 : 0));
+    let j0 = clampJ(pj + fz * 2 + (fz === 0 ? 1 : 0));
+    const gateX = (i0 + w / 2) * PITCH + ROAD / 2;
+    // Never drop the gate on top of the player: the clock should start on purpose.
+    if (Math.hypot(gateX - x, j0 * PITCH + ROAD / 2 - z) < 30) {
+      const down = clampJ(j0 + 1);
+      j0 = down !== j0 ? down : clampJ(j0 - 1);
+    }
+    return routeAt(i0, j0, w, d);
+  }
+
+  private layMonth() {
+    const laid = this.pickups.setMonth(this.opts.plan.months[this.month], this.route, this.opts.plan.year);
     this.stacks = laid.stacks;
     this.barriers = laid.barriers;
+  }
+
+  private enterMonth() {
+    this.layMonth();
     this.monthCollected = 0;
     this.timeLeft = 0;
     this.phase = "roam";
@@ -471,6 +850,12 @@ export class GameEngine {
     const season = SEASON_OF_MONTH[this.month];
     this.weather.setSeason(season);
     this.foliageWant.copy(foliageColor(season));
+    this.pineWant.copy(pineColor(season));
+  }
+
+  private greet() {
+    const region = this.world.regions[0];
+    this.say(`Drive to the ${this.opts.plan.months[this.month].label} gate`, `You are in ${region.source.title}. Follow the arrow; the clock starts when you pass under it.`, 5);
   }
 
   private play(dt: number, time: number) {
@@ -481,18 +866,21 @@ export class GameEngine {
         this.multiplier = 1;
       }
     }
+    const x = this.px;
+    const z = this.pz;
     if (this.phase === "roam") {
       const gate = this.pickups.gateAt;
-      if (Math.hypot(gate.x - this.x, gate.z - this.z) < GATE_RADIUS) this.startMission();
+      if (Math.hypot(gate.x - x, gate.z - z) < GATE_RADIUS) this.startMission();
       return;
     }
     if (this.phase !== "mission") return;
 
+    const extra = this.onFoot ? -0.6 : this.spec.reach;
     for (const stack of this.stacks) {
       if (stack.collectedAt >= 0) continue;
-      const reach = stack.day.storm ? 3.3 : 2.6;
-      if (Math.abs(stack.x - this.x) > reach || Math.abs(stack.z - this.z) > reach) continue;
-      if (Math.hypot(stack.x - this.x, stack.z - this.z) > reach) continue;
+      const reach = (stack.day.storm ? 3.3 : 2.6) + extra;
+      if (Math.abs(stack.x - x) > reach || Math.abs(stack.z - z) > reach) continue;
+      if (Math.hypot(stack.x - x, stack.z - z) > reach) continue;
       this.collect(stack, time);
     }
     if (this.phase !== "mission") return;
@@ -510,6 +898,7 @@ export class GameEngine {
       return;
     }
     this.phase = "mission";
+    // The clock is set for the slowest car, so every garage choice can clear a month.
     this.timeLeft = this.route.length / 11 + 6;
     this.say(`${month.label} is live`, `${this.stacks.length} days of cubes on the loop. Go!`, 2.6);
   }
@@ -561,6 +950,7 @@ export class GameEngine {
       return;
     }
     this.month = plan.order[this.step];
+    this.route = this.routeNear(this.px, this.pz, this.pHeading);
     this.enterMonth();
   }
 
@@ -604,18 +994,26 @@ export class GameEngine {
   /* ---------------- camera, picking, HUD ---------------- */
 
   private placeCamera(dt: number, snap: boolean) {
-    const follow = snap ? 1 : 1 - Math.exp(-dt * 3.6);
-    this.camHeading = wrapAngle(this.camHeading + wrapAngle(this.heading - this.camHeading) * follow);
-    const boostKick = !this.reducedMotion && this.boostTimer > 0 ? 1 : 0;
-    let distance = (this.portrait ? 12 : 9.5) + boostKick * 1.2;
-    const height = this.portrait ? 6 : 4.8;
+    const heading = this.pHeading;
+    const follow = snap ? 1 : 1 - Math.exp(-dt * (this.onFoot ? 4.5 : 3.6));
+    this.camHeading = wrapAngle(this.camHeading + wrapAngle(heading - this.camHeading) * follow);
+    const boostKick = !this.reducedMotion && !this.onFoot && this.boostTimer > 0 ? 1 : 0;
+    const wantDistance = this.onFoot ? (this.portrait ? 7 : 5.6) : (this.portrait ? 12 : 9.5) + this.vehicle.length - 2.15 + boostKick * 1.2;
+    const wantHeight = this.onFoot ? (this.portrait ? 3.8 : 3) : this.portrait ? 6 : 4.8;
+    const ease = snap ? 1 : 1 - Math.exp(-dt * 4);
+    this.camDistance += (wantDistance - this.camDistance) * ease;
+    this.camHeight += (wantHeight - this.camHeight) * ease;
+    let distance = this.camDistance;
+    const height = this.camHeight;
+    const x = this.px;
+    const z = this.pz;
     const sx = Math.sin(this.camHeading);
     const sz = Math.cos(this.camHeading);
     // Pull the camera in rather than letting a building swallow it.
-    for (let tries = 0; tries < 4 && this.insideBuilding(this.x - sx * distance, this.z - sz * distance, height); tries += 1) distance *= 0.62;
-    let cx = this.x - sx * distance;
+    for (let tries = 0; tries < 4 && this.insideBuilding(x - sx * distance, z - sz * distance, height); tries += 1) distance *= 0.62;
+    let cx = x - sx * distance;
     let cy = height;
-    let cz = this.z - sz * distance;
+    let cz = z - sz * distance;
     if (this.shake > 0.01) {
       const t = this.time.value * 60;
       cx += Math.sin(t * 1.3) * this.shake * 0.5;
@@ -624,15 +1022,15 @@ export class GameEngine {
       this.shake *= Math.exp(-dt * 6);
     }
     this.camera.position.set(cx, cy, cz);
-    this.look.set(this.x + Math.sin(this.heading) * 4, 1.7, this.z + Math.cos(this.heading) * 4);
+    const ahead = this.onFoot ? 2 : 4;
+    this.look.set(x + Math.sin(heading) * ahead, this.onFoot ? 1.5 : 1.7, z + Math.cos(heading) * ahead);
     this.camera.lookAt(this.look);
   }
 
   private insideBuilding(x: number, z: number, y: number) {
-    const bx = Math.floor(x / PITCH);
-    const bz = Math.floor(z / PITCH);
-    if (bx < 0 || bx >= BLOCKS_X || bz < 0 || bz >= BLOCKS_Z) return false;
-    for (const b of this.byBlock[bz * BLOCKS_X + bx]) {
+    const list = this.chunks.blockBuildings(Math.floor(x / PITCH), Math.floor(z / PITCH));
+    if (!list) return false;
+    for (const b of list) {
       if (y < b.h && Math.abs(x - b.x) < b.hw + 0.8 && Math.abs(z - b.z) < b.hd + 0.8) return true;
     }
     return false;
@@ -645,10 +1043,11 @@ export class GameEngine {
       arrow.visible = false;
       return;
     }
-    const dx = target.x - this.x;
-    const dz = target.z - this.z;
+    const dx = target.x - this.px;
+    const dz = target.z - this.pz;
     arrow.visible = Math.hypot(dx, dz) > 8;
-    arrow.position.set(this.x, 4.3 + (this.reducedMotion ? 0 : Math.sin(time * 5) * 0.15), this.z);
+    arrow.position.set(this.px, (this.onFoot ? 2.5 : this.vehicle.roof + 2.6) + (this.reducedMotion ? 0 : Math.sin(time * 5) * 0.15), this.pz);
+    arrow.scale.setScalar(this.onFoot ? 0.5 : 1);
     arrow.rotation.y = Math.atan2(dx, dz);
   }
 
@@ -660,7 +1059,7 @@ export class GameEngine {
     let bestD = Infinity;
     for (const stack of this.stacks) {
       if (stack.collectedAt >= 0) continue;
-      const d = (stack.x - this.x) ** 2 + (stack.z - this.z) ** 2;
+      const d = (stack.x - this.px) ** 2 + (stack.z - this.pz) ** 2;
       if (d < bestD) {
         bestD = d;
         best = stack;
@@ -669,49 +1068,112 @@ export class GameEngine {
     return best;
   }
 
+  /** Visits every building within `blocks` blocks of the player. */
+  private around(blocks: number, visit: (b: Building) => void) {
+    const bx = Math.floor(this.px / PITCH);
+    const bz = Math.floor(this.pz / PITCH);
+    for (let dz = -blocks; dz <= blocks; dz += 1) {
+      for (let dx = -blocks; dx <= blocks; dx += 1) {
+        const list = this.chunks.blockBuildings(bx + dx, bz + dz);
+        if (list) for (const b of list) visit(b);
+      }
+    }
+  }
+
   private findNearby(time: number) {
-    if (this.pinned && (time > this.pinnedUntil || Math.hypot(this.pinned.x - this.x, this.pinned.z - this.z) > 90)) this.pinned = null;
+    const x = this.px;
+    const z = this.pz;
+    const heading = this.pHeading;
+    if (this.pendingPin) {
+      const want = this.pendingPin;
+      if (time > want.until) this.pendingPin = null;
+      else {
+        this.around(2, (b) => {
+          if (b.region === want.region && b.index === want.index) {
+            this.pinned = b;
+            this.pinnedUntil = time + 20;
+            this.pendingPin = null;
+          }
+        });
+      }
+    }
+    if (this.pinned && (time > this.pinnedUntil || Math.hypot(this.pinned.x - x, this.pinned.z - z) > 90)) this.pinned = null;
     let best: Building | null = null;
-    let bestD = NEAR_BUILDING;
-    for (const b of this.buildings) {
-      if (!b.entry) continue;
-      const dx = Math.max(0, Math.abs(b.x - this.x) - b.hw);
-      const dz = Math.max(0, Math.abs(b.z - this.z) - b.hd);
-      if (dx > bestD || dz > bestD) continue;
-      // Favour what the car is facing so the card does not flicker between both sides of a street.
-      const ahead = (b.x - this.x) * Math.sin(this.heading) + (b.z - this.z) * Math.cos(this.heading);
+    let bestD = this.onFoot ? NEAR_ON_FOOT : NEAR_BUILDING;
+    this.around(1, (b) => {
+      if (!b.entry && b.special !== "news") return;
+      const dx = Math.max(0, Math.abs(b.x - x) - b.hw);
+      const dz = Math.max(0, Math.abs(b.z - z) - b.hd);
+      if (dx > bestD || dz > bestD) return;
+      // Favour what the player is facing so the card does not flicker between both sides of a street.
+      const ahead = (b.x - x) * Math.sin(heading) + (b.z - z) * Math.cos(heading);
       const d = Math.hypot(dx, dz) - (ahead > 0 ? 2 : 0) - (b === this.nearby ? 2.5 : 0);
       if (d < bestD) {
         bestD = d;
         best = b;
       }
-    }
+    });
     if (best !== this.dismissed) this.dismissed = null;
     // At speed the card would only flash past; it appears once the car slows near a building.
-    this.nearby = this.dismissed || Math.abs(this.speed) > 13 ? null : best;
+    this.nearby = this.dismissed || (!this.onFoot && Math.abs(this.speed) > 13) ? null : best;
+  }
+
+  /** On foot, the nearest passer-by within arm's reach stops for a word. */
+  private findTalk() {
+    if (!this.onFoot) {
+      this.talk = null;
+      return;
+    }
+    let best = -1;
+    let bestD = TALK_REACH;
+    this.pedestrians.walkers.forEach((walker, i) => {
+      if (!walker.placed) return;
+      const d = Math.hypot(walker.x - this.fx, walker.z - this.fz);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best < 0) {
+      this.talk = null;
+      return;
+    }
+    const walker = this.pedestrians.walkers[best];
+    walker.hold = 0.5;
+    if (this.talk?.id === best * 1000 + walker.bx * 7 + walker.bz) return;
+    const region = this.world.regionOfBlock(walker.bx, walker.bz);
+    const rows = region ? this.data.peek(region.source.id) : null;
+    let login: string | null = null;
+    if (region && rows && rows.length && best % 3 !== 2) {
+      const entry = rows[Math.floor(hash2(best * 13 + walker.bx, walker.bz * 7 + 1) * Math.min(rows.length, Math.max(1, region.built)))];
+      const name = entry ? (entry.kind === "repo" ? entry.name.slice(0, entry.name.indexOf("/")) : entry.name) : "";
+      if (LOGIN.test(name)) login = name;
+    }
+    this.talk = { id: best * 1000 + walker.bx * 7 + walker.bz, line: SMALL_TALK[(best * 5 + walker.bx + walker.bz * 3) % SMALL_TALK.length], login };
   }
 
   private pick(clientX: number, clientY: number) {
-    if (this.paused || this.finished) return;
+    if (!this.live()) return;
     const rect = this.canvas.getBoundingClientRect();
     this.ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, this.camera);
     const ray = this.raycaster.ray;
     let best: Building | null = null;
     let bestD = Infinity;
-    for (const b of this.buildings) {
+    this.around(3, (b) => {
       this.box.min.set(b.x - b.hw, 0, b.z - b.hd);
       this.box.max.set(b.x + b.hw, b.h, b.z + b.hd);
-      if (!ray.intersectBox(this.box, this.hit)) continue;
+      if (!ray.intersectBox(this.box, this.hit)) return;
       const d = this.hit.distanceToSquared(ray.origin);
       if (d < bestD) {
         bestD = d;
         best = b;
       }
-    }
-    if (best?.entry) {
+    });
+    const found = best as Building | null;
+    if (found && (found.entry || found.special === "news")) {
       this.dismissed = null;
-      this.pinned = best;
+      this.pinned = found;
       this.pinnedUntil = this.time.value + 9;
       this.emitHud();
     }
@@ -723,19 +1185,30 @@ export class GameEngine {
     this.toastUntil = this.time.value + seconds;
   }
 
+  private districtOf(region: Region | null) {
+    return region ? region.source.title : "";
+  }
+
   private info(b: Building | null): BuildingInfo | null {
-    if (!b?.entry) return null;
-    return { id: b.id, entry: b.entry, district: this.opts.districts[b.month]?.title ?? "" };
+    if (!b || (!b.entry && b.special !== "news")) return null;
+    return { id: b.id, entry: b.entry, special: b.special === "news" ? "news" : null, district: this.districtOf(this.world.regions[b.region] ?? null) };
   }
 
   private emitHud() {
     if (!this.opts.onHud || this.disposed) return;
     const target = this.target();
+    const x = this.px;
+    const z = this.pz;
+    const region = this.world.regionAt(x, z);
     this.opts.onHud({
       phase: this.phase,
       paused: this.paused,
+      showroom: this.showroom,
+      onFoot: this.onFoot,
+      nearCar: this.onFoot && Math.hypot(this.fx - this.x, this.fz - this.z) <= CAR_REACH,
       month: this.month,
-      district: this.opts.districts[monthAt(this.x, this.z)]?.title ?? "",
+      district: region ? region.source.title : "Open road",
+      island: this.world.islandAt(x, z).name,
       timeLeft: this.phase === "mission" ? Math.max(0, this.timeLeft) : null,
       monthCollected: this.monthCollected,
       monthTotal: this.stacks.length,
@@ -744,16 +1217,18 @@ export class GameEngine {
       combo: Math.max(0, this.comboTimer / COMBO_WINDOW),
       boost: this.boost,
       boosting: this.boostTimer > 0,
-      speed: Math.round(Math.abs(this.speed) * 3.6),
+      speed: Math.round(Math.abs(this.onFoot ? this.fSpeed : this.speed) * 3.6),
       monthStates: this.monthStates.slice(),
-      x: this.x / CITY_W,
-      z: this.z / CITY_D,
-      heading: this.heading,
-      targetX: (target?.x ?? this.x) / CITY_W,
-      targetZ: (target?.z ?? this.z) / CITY_D,
-      targetDistance: target ? Math.round(Math.hypot(target.x - this.x, target.z - this.z)) : 0,
+      x,
+      z,
+      heading: this.pHeading,
+      targetX: target?.x ?? x,
+      targetZ: target?.z ?? z,
+      targetDistance: target ? Math.round(Math.hypot(target.x - x, target.z - z)) : 0,
       toast: this.toast,
       nearby: this.info(this.pinned ?? this.nearby),
+      talk: this.talk,
+      loading: this.chunks.waitingOn,
       weather: SEASON_LABEL[SEASON_OF_MONTH[this.month]],
     });
   }
