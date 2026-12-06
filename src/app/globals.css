@@ -1,22 +1,615 @@
 @import "tailwindcss";
 
+/*
+ * EMBER ALMANAC design system.
+ * Colour tokens follow `src/engine/palettes.ts`; switch them with `data-palette="<id>"` on any wrapper.
+ * Materials (paper grain, torn edges, tape, halftone, riso type, die-cut stickers, glass) are plain
+ * global classes so they compose with CSS modules.
+ */
+
+/* ---------- Palettes ---------- */
+
+:root,
+[data-palette="almanac-day"] {
+  --paper: #f3ecdd;
+  --paper-shade: #e7dcc6;
+  --paper-lift: #fffaf0;
+  --ink: #1f1a2e;
+  --ink-soft: #6b5a47;
+  --a0: #ff5b23;
+  --a1: #ff48b0;
+  --a2: #3255a4;
+  --a3: #ffd23f;
+  --on-accent: #1f1a2e;
+  --accent-text: #b23a0b;
+  --heat-0: #e4daca;
+  --heat-1: #ffc56b;
+  --heat-2: #ff8a3d;
+  --heat-3: #e8432e;
+  --heat-4: #7a1e3a;
+  --on-heat: #f3ecdd;
+  --glass-tint: rgba(255, 255, 255, 0.3);
+  --fire-0: #fff7d6;
+  --fire-1: #ffd23f;
+  --fire-2: #ff8a00;
+  --fire-3: #ff3d00;
+  --fire-4: #a1003a;
+  --grain-blend: multiply;
+  --grain-opacity: 0.5;
+  --glass-edge: rgba(255, 255, 255, 0.62);
+  --glass-edge-low: rgba(255, 255, 255, 0.14);
+  --shadow-rgb: 31 26 46;
+  color-scheme: light;
+}
+
+[data-palette="soot-night"] {
+  --paper: #17131f;
+  --paper-shade: #221c2d;
+  --paper-lift: #3b3049;
+  --ink: #f3ecdd;
+  --ink-soft: #b5a894;
+  --a0: #ff7a2f;
+  --a1: #ff6fb5;
+  --a2: #7fa8ff;
+  --a3: #ffd23f;
+  --on-accent: #17131f;
+  --accent-text: #ff7a2f;
+  --heat-0: #2a2433;
+  --heat-1: #5c2a2e;
+  --heat-2: #b23a26;
+  --heat-3: #ff7a2f;
+  --heat-4: #ffd98a;
+  --on-heat: #17131f;
+  --glass-tint: rgba(23, 19, 31, 0.38);
+  --fire-0: #fff7d6;
+  --fire-1: #ffd23f;
+  --fire-2: #ff8a00;
+  --fire-3: #ff3d00;
+  --fire-4: #a1003a;
+  --grain-blend: screen;
+  --grain-opacity: 0.22;
+  --glass-edge: rgba(255, 255, 255, 0.28);
+  --glass-edge-low: rgba(255, 255, 255, 0.06);
+  --shadow-rgb: 0 0 0;
+  color-scheme: dark;
+}
+
+[data-palette="cyanotype"] {
+  --paper: #1e3a8a;
+  --paper-shade: #19317a;
+  --paper-lift: #4a68c0;
+  --ink: #f4efe3;
+  --ink-soft: #b9c8ee;
+  --a0: #ffd23f;
+  --a1: #9ec5ff;
+  --a2: #ff6fb5;
+  --a3: #fffaf0;
+  --on-accent: #14265c;
+  --accent-text: #ffd23f;
+  --heat-0: #24439a;
+  --heat-1: #3e63c9;
+  --heat-2: #7fa6f0;
+  --heat-3: #c9dcff;
+  --heat-4: #fff6d6;
+  --on-heat: #14265c;
+  --glass-tint: rgba(20, 38, 92, 0.36);
+  --fire-0: #fffaf0;
+  --fire-1: #fff6d6;
+  --fire-2: #ffd23f;
+  --fire-3: #9ec5ff;
+  --fire-4: #3e63c9;
+  --grain-blend: screen;
+  --grain-opacity: 0.2;
+  --glass-edge: rgba(255, 255, 255, 0.34);
+  --glass-edge-low: rgba(255, 255, 255, 0.08);
+  --shadow-rgb: 8 16 48;
+  color-scheme: dark;
+}
+
+[data-palette="bubblegum-riso"] {
+  --paper: #fbe9ef;
+  --paper-shade: #f3dde6;
+  --paper-lift: #fffaf0;
+  --ink: #2a1838;
+  --ink-soft: #6e4a66;
+  --a0: #ff48b0;
+  --a1: #c2185b;
+  --a2: #3255a4;
+  --a3: #ffd23f;
+  --on-accent: #2a1838;
+  --accent-text: #c2185b;
+  --heat-0: #f3dde6;
+  --heat-1: #ffb3d1;
+  --heat-2: #ff6fa8;
+  --heat-3: #c2185b;
+  --heat-4: #6e1557;
+  --on-heat: #fbe9ef;
+  --glass-tint: rgba(255, 255, 255, 0.32);
+  --fire-0: #fff7d6;
+  --fire-1: #ffd23f;
+  --fire-2: #ff6fa8;
+  --fire-3: #c2185b;
+  --fire-4: #6e1557;
+  --grain-blend: multiply;
+  --grain-opacity: 0.45;
+  --glass-edge: rgba(255, 255, 255, 0.66);
+  --glass-edge-low: rgba(255, 255, 255, 0.16);
+  --shadow-rgb: 42 24 56;
+  color-scheme: light;
+}
+
+[data-palette="tide-glass"] {
+  --paper: #e6f2f1;
+  --paper-shade: #d6e8ea;
+  --paper-lift: #fbfffe;
+  --ink: #0f2a3a;
+  --ink-soft: #46626f;
+  --a0: #19b5c9;
+  --a1: #ffb23f;
+  --a2: #9c7bea;
+  --a3: #08697f;
+  --on-accent: #0f2a3a;
+  --accent-text: #08697f;
+  --heat-0: #d6e8ea;
+  --heat-1: #9ed8e6;
+  --heat-2: #3fa9d6;
+  --heat-3: #2463b8;
+  --heat-4: #1b2a6b;
+  --on-heat: #e6f2f1;
+  --glass-tint: rgba(255, 255, 255, 0.34);
+  --fire-0: #fffaf0;
+  --fire-1: #fff0c2;
+  --fire-2: #ffb23f;
+  --fire-3: #19b5c9;
+  --fire-4: #2463b8;
+  --grain-blend: multiply;
+  --grain-opacity: 0.42;
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-edge-low: rgba(255, 255, 255, 0.18);
+  --shadow-rgb: 15 42 58;
+  color-scheme: light;
+}
+
+/* ---------- Static tokens ---------- */
+
 :root {
-  --background: #000;
-  --foreground: #e8ffe9;
-  --mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Mascots and stickers keep their own printed inks on every palette. */
+  --sticker-paper: #fffaf0;
+  --sticker-ink: #1f1a2e;
+
+  --fd: var(--font-display), "Young Serif", Georgia, serif;
+  --fs: var(--font-sticker), "Bagel Fat One", var(--fd);
+  --fb: var(--font-body), "Familjen Grotesk", system-ui, sans-serif;
+  --fm: var(--font-mono), "Martian Mono", ui-monospace, monospace;
+  --fh: var(--font-hand), "Shantell Sans", "Comic Neue", cursive;
+
+  --step--2: clamp(0.64rem, 0.62rem + 0.08vw, 0.7rem);
+  --step--1: clamp(0.78rem, 0.75rem + 0.14vw, 0.86rem);
+  --step-0: clamp(0.95rem, 0.92rem + 0.18vw, 1.06rem);
+  --step-1: clamp(1.12rem, 1.05rem + 0.36vw, 1.36rem);
+  --step-2: clamp(1.35rem, 1.2rem + 0.72vw, 1.85rem);
+  --step-3: clamp(1.7rem, 1.4rem + 1.4vw, 2.7rem);
+  --step-4: clamp(2.2rem, 1.7rem + 2.5vw, 4.1rem);
+  --step-5: clamp(2.8rem, 1.9rem + 4.4vw, 6.4rem);
+  --step-6: clamp(3.4rem, 2rem + 7vw, 9.5rem);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --gutter: clamp(16px, 4vw, 48px);
+  --page-max: 1240px;
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .27 0 0 0 0 .22 .9 0 0 0 -.38'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .32' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .33 0 0 0 0 .25 0 0 .8 0 -.5'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --tear-bottom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M0 0H120V5L116 8 111 4.5 106 9 101 6 95 10 90 5.5 84 8.5 79 4 73 9.5 68 6 62 8 57 4.5 51 10 46 6.5 40 8 35 4 29 9 24 5.5 18 9.5 13 5 7 8.5 3 5 0 7Z'/%3E%3C/svg%3E");
+  --tear-top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M0 12H120V7L115 3.5 110 8 104 3 99 6.5 93 2 88 7 82 4 77 8.5 71 2.5 66 6 60 3 55 8 49 2 44 6.5 38 4 33 9 27 3 22 7 16 2.5 11 7.5 5 3.5 0 6Z'/%3E%3C/svg%3E");
+}
+
+/* Long paper fibres read as scratches on night stock; dark palettes keep only the fine grain. */
+[data-palette="soot-night"],
+[data-palette="cyanotype"] {
+  --fibre: linear-gradient(transparent, transparent);
+}
+
+/* Derived tokens are re-declared on every palette wrapper so nested palettes resolve their own values. */
+:root,
+[data-palette] {
+  --shadow-paper: 0 1px 0 rgb(var(--shadow-rgb) / 0.08), 0 6px 14px -6px rgb(var(--shadow-rgb) / 0.22);
+  --shadow-lift: 0 2px 0 rgb(var(--shadow-rgb) / 0.08), 0 18px 34px -14px rgb(var(--shadow-rgb) / 0.35);
+  --shadow-press: 0 1px 0 rgb(var(--shadow-rgb) / 0.12);
+  --shadow-ink: 3px 4px 0 var(--ink);
+
+  --line: color-mix(in srgb, var(--ink) 16%, transparent);
+  --line-strong: color-mix(in srgb, var(--ink) 34%, transparent);
+  --paper-hi: color-mix(in srgb, var(--paper) 72%, var(--paper-lift));
+  --focus: var(--a2);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-paper-shade: var(--paper-shade);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ember: var(--a0);
+  --font-display: var(--fd);
+  --font-sans: var(--fb);
+  --font-mono: var(--fm);
 }
 
-html,
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: clip;
+  scroll-behavior: smooth;
+  background: var(--paper);
+}
+
 body {
-  background: #000;
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-  min-height: 100%;
+  margin: 0;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--fb);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-palette] {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+img,
+svg,
+canvas,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--a3);
+  color: var(--sticker-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: calc(12px + var(--safe-top));
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--fm);
+  font-size: var(--step--1);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* ---------- Type roles ---------- */
+
+.t-display {
+  font-family: var(--fd);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.t-numeral {
+  font-family: var(--fd);
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.t-sticker {
+  font-family: var(--fs);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.t-label {
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  font-stretch: 85%;
+}
+
+.t-hand {
+  font-family: var(--fh);
+  font-variation-settings: "INFM" 100, "BNCE" 60;
+  line-height: 1.25;
+}
+
+/* ---------- Materials ---------- */
+
+/* Paper: base colour + grain + fibre, blended so it works on light and dark stock. */
+.paper {
+  background-color: var(--paper);
+  background-image: var(--grain), var(--fibre);
+  background-size: 240px 240px, 400px 400px;
+  background-blend-mode: var(--grain-blend);
+}
+
+/* Grain overlay for anything that already paints its own background. Needs a positioned parent. */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--grain);
+  background-size: 240px 240px;
+  mix-blend-mode: var(--grain-blend);
+  opacity: var(--grain-opacity);
+  border-radius: inherit;
+}
+
+/* Torn edges via masks (box-shadow is clipped; put `.torn-shadow` on a wrapper instead). */
+.torn-bottom {
+  --tear: 12px;
+  -webkit-mask: var(--tear-bottom) left bottom / 120px var(--tear) repeat-x,
+    linear-gradient(#000 0 0) left top / 100% calc(100% - var(--tear) + 1px) no-repeat;
+  mask: var(--tear-bottom) left bottom / 120px var(--tear) repeat-x,
+    linear-gradient(#000 0 0) left top / 100% calc(100% - var(--tear) + 1px) no-repeat;
+}
+
+.torn-top {
+  --tear: 12px;
+  -webkit-mask: var(--tear-top) left top / 120px var(--tear) repeat-x,
+    linear-gradient(#000 0 0) left bottom / 100% calc(100% - var(--tear) + 1px) no-repeat;
+  mask: var(--tear-top) left top / 120px var(--tear) repeat-x,
+    linear-gradient(#000 0 0) left bottom / 100% calc(100% - var(--tear) + 1px) no-repeat;
+}
+
+.torn-both {
+  --tear: 12px;
+  -webkit-mask: var(--tear-top) left top / 120px var(--tear) repeat-x,
+    var(--tear-bottom) left bottom / 120px var(--tear) repeat-x,
+    linear-gradient(#000 0 0) left center / 100% calc(100% - 2 * var(--tear) + 2px) no-repeat;
+  mask: var(--tear-top) left top / 120px var(--tear) repeat-x,
+    var(--tear-bottom) left bottom / 120px var(--tear) repeat-x,
+    linear-gradient(#000 0 0) left center / 100% calc(100% - 2 * var(--tear) + 2px) no-repeat;
+}
+
+.torn-shadow {
+  filter: drop-shadow(0 1px 0 rgb(var(--shadow-rgb) / 0.12)) drop-shadow(0 8px 12px rgb(var(--shadow-rgb) / 0.18));
+}
+
+/* Washi tape. Position it yourself; tint with --tape. */
+.tape {
+  --tape: var(--a3);
+  position: absolute;
+  width: 92px;
+  height: 26px;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0 22%, transparent 22% 100%),
+    var(--grain),
+    color-mix(in srgb, var(--tape) 62%, transparent);
+  background-size: auto, 240px 240px, auto;
+  background-blend-mode: normal, multiply, normal;
+  clip-path: polygon(3% 0, 97% 0, 100% 16%, 97% 33%, 100% 50%, 97% 66%, 100% 83%, 97% 100%, 3% 100%, 0 83%, 3% 66%, 0 50%, 3% 33%, 0 16%);
+  transform: rotate(var(--tape-rot, -4deg));
+  z-index: 2;
+}
+
+/* Riso halftone dots; colour with --dot. */
+.halftone {
+  --dot: var(--ink);
+  background-image: radial-gradient(circle at center, var(--dot) 1.3px, transparent 1.7px);
+  background-size: 6px 6px;
+}
+
+/* Misregistered two-ink type. */
+.riso {
+  text-shadow:
+    0.045em 0.035em 0 color-mix(in srgb, var(--a1) 80%, transparent),
+    -0.02em -0.01em 0 color-mix(in srgb, var(--a3) 55%, transparent);
+}
+
+/* Die-cut vinyl outline + soft drop shadow, for any opaque child shape (SVG, text, img). */
+.die-cut {
+  filter: drop-shadow(2px 0 0 var(--sticker-paper)) drop-shadow(-2px 0 0 var(--sticker-paper))
+    drop-shadow(0 2px 0 var(--sticker-paper)) drop-shadow(0 -2px 0 var(--sticker-paper))
+    drop-shadow(1px 3px 3px rgb(var(--shadow-rgb) / 0.32));
+}
+
+/* Glass pane: blur + tint + light edge + sheen + grain. Always place it over fire or texture. */
+.glass {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.12)),
+    var(--glass-tint);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--glass-edge);
+  border-right-color: var(--glass-edge-low);
+  border-bottom-color: var(--glass-edge-low);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgb(var(--shadow-rgb) / 0.08),
+    0 14px 32px -10px rgb(var(--shadow-rgb) / 0.32);
+}
+
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 0 18%,
+    rgba(255, 255, 255, 0.32) 24%,
+    rgba(255, 255, 255, 0.05) 34%,
+    transparent 42% 100%
+  );
+}
+
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--grain);
+  background-size: 240px 240px;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+  }
+}
+
+/* Flickering fire glow, sits behind glass. */
+.fire-glow {
+  background:
+    radial-gradient(42% 46% at 50% 72%, var(--fire-0) 0%, transparent 70%),
+    radial-gradient(55% 60% at 50% 78%, var(--fire-1) 0%, transparent 72%),
+    radial-gradient(70% 72% at 50% 86%, var(--fire-2) 0%, transparent 74%),
+    radial-gradient(90% 90% at 50% 100%, var(--fire-3) 0%, transparent 76%);
+  filter: blur(10px) saturate(1.1);
+  animation: fire-breathe 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes fire-breathe {
+  0% {
+    transform: scale(1, 1);
+    opacity: 0.9;
+  }
+  45% {
+    transform: scale(1.04, 1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.98, 1.02);
+    opacity: 0.86;
+  }
+}
+
+/* Perforation line (tickets, slips). */
+.perforated {
+  background-image: radial-gradient(circle, var(--paper-shade) 3px, transparent 3.5px);
+  background-size: 12px 12px;
+  background-repeat: repeat-x;
+  background-position: left center;
+  height: 12px;
+}
+
+/* Layout helpers */
+.page-width {
+  width: min(100% - 2 * var(--gutter), var(--page-max));
+  margin-inline: auto;
+}
+
+/* Pause every animation inside an element that is off-screen or in a hidden tab. */
+[data-anim="paused"],
+[data-anim="paused"] * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* App root wrapper (palette scope) used by the page shell. */
+.wrap-root {
+  position: relative;
+  min-height: 100dvh;
+  background-color: var(--paper);
+  background-image: var(--grain), var(--fibre);
+  background-size: 240px 240px, 400px 400px;
+  background-blend-mode: var(--grain-blend);
+  color: var(--ink);
 }

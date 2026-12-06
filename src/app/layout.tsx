@@ -1,29 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { ReactNode } from "react";
 import "./globals.css";
+import { fontVariables } from "@/lib/fonts";
 import {
   AUTHOR,
   GEO,
+  KEYWORDS,
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_TITLE,
   SITE_URL,
+  THEME_COLORS,
   jsonLd,
 } from "@/lib/seo";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const viewport: Viewport = {
-  themeColor: "#050a07",
-  colorScheme: "dark",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: THEME_COLORS.light,
+  colorScheme: "light",
 };
 
 export const metadata: Metadata = {
@@ -37,18 +33,7 @@ export const metadata: Metadata = {
   authors: [{ name: AUTHOR.name, url: AUTHOR.url }],
   creator: AUTHOR.name,
   publisher: AUTHOR.name,
-  keywords: [
-    "GitHub contribution wrap",
-    "GitHub heatmap",
-    "contribution graph",
-    "developer wrap",
-    "WRAP",
-    "India",
-    "Bengaluru",
-    "GitHub traffic map",
-    "Hritik Raj",
-    "rhrits",
-  ],
+  keywords: KEYWORDS,
   category: "technology",
   alternates: {
     canonical: "/",
@@ -70,7 +55,7 @@ export const metadata: Metadata = {
         url: "/og.png",
         width: 1200,
         height: 630,
-        alt: "WRAP. GitHub Contribution Wrap by Hritik Raj",
+        alt: "WRAP. The Commit Almanac: a riso-printed forecast of Commit Isle with a kiln fire and four mascots",
       },
     ],
   },
@@ -88,7 +73,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.ico" },
+      { url: "/favicon.ico", sizes: "32x32" },
       { url: "/icon.png", type: "image/png", sizes: "512x512" },
       { url: "/logo.svg", type: "image/svg+xml" },
     ],
@@ -96,6 +81,12 @@ export const metadata: Metadata = {
     shortcut: "/favicon.ico",
   },
   manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: SITE_NAME,
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
   other: {
     "geo.region": GEO.region,
     "geo.country": GEO.country,
@@ -108,18 +99,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html
-      lang={GEO.language}
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">
+    <html lang={GEO.language} className={fontVariables} data-palette="almanac-day">
+      <body>
         {children}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()) }}
-        />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()) }} />
       </body>
     </html>
   );

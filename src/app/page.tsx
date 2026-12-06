@@ -1,42 +1,29 @@
 import type { Metadata } from "next";
-import { WrapClient } from "./wrap-client";
+import { WrapApp } from "./wrap-app";
 import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/seo";
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams: Promise<{ u?: string }>;
-}): Promise<Metadata> {
-  const { u } = await searchParams;
-  if (!u) {
-    return { title: SITE_TITLE, description: SITE_DESCRIPTION };
-  }
-  const username = u.replace(/^@/, "");
-  const title = `@${username} GitHub wrap`;
-  const description = `Contribution wrap, heatmap, awards, and tech stack for GitHub user @${username}. Generated with WRAP. by Hritik Raj in India.`;
+type Search = Promise<{ u?: string | string[] }>;
+
+function cleanUsername(value: string | string[] | undefined) {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const username = (raw ?? "").trim().replace(/^@/, "");
+  return /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/.test(username) ? username : "";
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
+  const username = cleanUsername((await searchParams).u);
+  if (!username) return { title: SITE_TITLE, description: SITE_DESCRIPTION };
+  const title = `@${username} · the forecast`;
+  const description = `The Commit Almanac for @${username}: a year of GitHub contributions read as weather. Story, shareable cards, video and a 3D run.`;
   return {
     title,
     description,
     alternates: { canonical: `/?u=${encodeURIComponent(username)}` },
-    openGraph: {
-      title: `@${username} · WRAP.`,
-      description,
-      images: ["/og.png"],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: `@${username} · WRAP.`,
-      description,
-      images: ["/og.png"],
-    },
+    openGraph: { title, description, images: ["/og.png"] },
+    twitter: { card: "summary_large_image", title, description, images: ["/og.png"] },
   };
 }
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<{ u?: string }>;
-}) {
-  const params = await searchParams;
-  return <WrapClient initialUsername={params.u ?? ""} />;
+export default async function Home({ searchParams }: { searchParams: Search }) {
+  return <WrapApp initialUsername={cleanUsername((await searchParams).u)} />;
 }

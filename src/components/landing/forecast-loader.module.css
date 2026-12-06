@@ -1,0 +1,145 @@
+.loader {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: calc(var(--space-4) + var(--safe-top)) var(--gutter) calc(var(--space-5) + var(--safe-bottom));
+  overflow: hidden;
+  background-color: var(--paper);
+  background-image: var(--grain), var(--fibre);
+  background-size: 240px 240px, 400px 400px;
+  background-blend-mode: var(--grain-blend);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 2px solid var(--ink);
+}
+
+.top > :last-child {
+  color: var(--ink-soft);
+}
+
+.center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+
+.lantern {
+  position: relative;
+  isolation: isolate;
+  width: 200px;
+  height: 220px;
+  margin-bottom: var(--space-3);
+}
+
+.fire {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: -8%;
+  height: 92%;
+  z-index: -2;
+  border-radius: 50%;
+}
+
+.embers {
+  position: absolute;
+  inset: -40px 0 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.embers i {
+  position: absolute;
+  bottom: 10%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fire-1);
+  box-shadow: 0 0 8px var(--fire-2);
+  animation: rise 3.3s ease-in infinite;
+}
+
+.pane {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 100px 100px var(--radius-lg) var(--radius-lg);
+}
+
+.mascot {
+  animation: swap 520ms var(--ease-spring) both;
+}
+
+.title {
+  margin: 0;
+  max-width: 18ch;
+  font-size: var(--step-4);
+  overflow-wrap: anywhere;
+}
+
+.login {
+  color: var(--accent-text);
+}
+
+.lineWrap {
+  min-height: 1.5em;
+  margin: 0;
+}
+
+.line {
+  display: inline-block;
+  font-size: var(--step-1);
+  color: var(--ink-soft);
+  animation: fadeUp 420ms var(--ease-out) both;
+}
+
+.progress {
+  width: min(100%, 320px);
+}
+
+.foot {
+  margin: 0;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+@keyframes rise {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(14px, -240px) scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes swap {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.85);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

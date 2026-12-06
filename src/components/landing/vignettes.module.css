@@ -1,0 +1,386 @@
+/* ---------- Story: mini phone ---------- */
+
+.phone {
+  position: relative;
+  width: 132px;
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: 4px 5px 0 var(--ink);
+}
+
+.bars {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 3px;
+}
+
+.bars span {
+  position: relative;
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.bars span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  transform-origin: left;
+  transform: scaleX(0);
+  animation: bar 9s linear infinite;
+  animation-delay: calc(var(--i) * 3s);
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 22px 12px 14px;
+  opacity: 0;
+  animation: slide 9s infinite;
+}
+
+.s1 {
+  background: radial-gradient(90% 60% at 50% 110%, color-mix(in srgb, var(--fire-2) 55%, transparent), transparent 70%), var(--paper);
+}
+
+.s2 {
+  animation-delay: 3s;
+  align-items: center;
+  text-align: center;
+  background: var(--a3);
+  color: var(--sticker-ink);
+}
+
+.s3 {
+  animation-delay: 6s;
+  background: var(--paper-shade);
+}
+
+.slideBig {
+  font-size: 2.3rem;
+}
+
+.slideMid {
+  font-size: 1.45rem;
+}
+
+.slideLine {
+  font-size: 0.68rem;
+  line-height: 1.25;
+}
+
+.months {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+  height: 70px;
+}
+
+.months i {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+}
+
+@keyframes bar {
+  0% {
+    transform: scaleX(0);
+  }
+  33.3%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes slide {
+  0% {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  3%,
+  31% {
+    opacity: 1;
+    transform: none;
+  }
+  34%,
+  100% {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+/* ---------- Studio: fanned cards ---------- */
+
+.studio {
+  position: relative;
+  width: 220px;
+  height: 236px;
+  margin: 0 auto;
+}
+
+.card {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 112px;
+  height: 172px;
+  margin-left: -56px;
+  padding: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 3px 4px 0 var(--ink);
+  transform-origin: 50% 120%;
+  transform: rotate(var(--rot));
+  animation: fan 6s var(--ease-out) infinite;
+}
+
+.c1 {
+  --rot: -16deg;
+  background: var(--paper-hi);
+  justify-content: center;
+}
+
+.c2 {
+  --rot: 0deg;
+  background: var(--a2);
+  color: var(--paper-hi);
+  z-index: 1;
+}
+
+[data-palette="soot-night"] .c2,
+[data-palette="cyanotype"] .c2 {
+  color: var(--on-accent);
+}
+
+.c3 {
+  --rot: 16deg;
+  background: var(--a0);
+  color: var(--on-accent);
+  z-index: 2;
+}
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.cardGrid i {
+  aspect-ratio: 1;
+  border-radius: 2px;
+}
+
+.cardTitle {
+  font-size: 1.25rem;
+}
+
+.cardNum {
+  font-size: 3rem;
+}
+
+.sticker {
+  position: absolute;
+  z-index: 3;
+  padding: 5px 10px 6px;
+  border: 2px solid var(--sticker-ink);
+  border-radius: 999px;
+  font-family: var(--fs);
+  font-size: 0.78rem;
+  color: var(--sticker-ink);
+  box-shadow: 0 0 0 3px var(--sticker-paper), 2px 4px 5px rgb(31 26 46 / 0.3);
+  animation: slap 6s var(--ease-spring) infinite;
+}
+
+.sticker {
+  transform: rotate(var(--r));
+}
+
+.st1 {
+  left: 6px;
+  bottom: 30px;
+  background: var(--a1);
+  --r: -10deg;
+}
+
+.st2 {
+  right: 10px;
+  top: 0;
+  background: var(--a3);
+  --r: 8deg;
+  animation-delay: 0.35s;
+}
+
+@keyframes fan {
+  0%,
+  70%,
+  100% {
+    transform: rotate(var(--rot)) translateY(0);
+  }
+  84% {
+    transform: rotate(0deg) translateY(10px);
+  }
+}
+
+@keyframes slap {
+  0% {
+    opacity: 0;
+    transform: scale(1.8) rotate(0deg);
+  }
+  8%,
+  66% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--r));
+  }
+  76%,
+  100% {
+    opacity: 0;
+    transform: scale(1) rotate(var(--r));
+  }
+}
+
+/* ---------- Game: perspective road ---------- */
+
+.game {
+  position: relative;
+  width: 240px;
+  height: 236px;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--a2) 70%, var(--paper)) 0 42%, var(--paper-shade) 42%);
+}
+
+.road {
+  position: absolute;
+  left: -40%;
+  right: -40%;
+  top: 42%;
+  bottom: -10%;
+  perspective: 180px;
+  perspective-origin: 50% 0%;
+}
+
+.tiles {
+  position: absolute;
+  inset: -100% 0 0;
+  transform: rotateX(62deg);
+  transform-origin: 50% 100%;
+  background-color: var(--heat-0);
+  background-image:
+    linear-gradient(90deg, var(--paper-shade) 3px, transparent 3px),
+    linear-gradient(0deg, var(--paper-shade) 3px, transparent 3px),
+    linear-gradient(90deg, transparent 0 30%, var(--heat-2) 30% 40%, var(--heat-1) 40% 50%, var(--heat-3) 50% 60%, var(--heat-1) 60% 70%, transparent 70%);
+  background-size: 34px 34px, 34px 34px, 100% 68px;
+  animation: roll 1.2s linear infinite;
+}
+
+.runner {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  margin-left: -32px;
+  animation: hop 0.6s ease-in-out infinite alternate;
+}
+
+.spark {
+  position: absolute;
+  left: var(--x);
+  top: 46%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--fire-0) 0 30%, var(--fire-1) 45%, var(--fire-2) 70%, transparent 72%);
+  animation: approach 2.4s linear infinite;
+  animation-delay: var(--d);
+}
+
+.note {
+  position: absolute;
+  right: 18px;
+  top: 16px;
+  font-size: 1.4rem;
+  color: var(--paper-hi);
+  animation: note 2.6s ease-in-out infinite;
+}
+
+.note2 {
+  right: 46px;
+  top: 30px;
+  animation-delay: -1.3s;
+}
+
+@keyframes roll {
+  to {
+    background-position: 0 68px, 0 68px, 0 68px;
+  }
+}
+
+@keyframes hop {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes approach {
+  0% {
+    transform: translate(-50%, 0) scale(0.3);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, 110px) scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes note {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-8deg);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translateY(-10px) rotate(8deg);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide {
+    animation: none;
+  }
+
+  .s1 {
+    opacity: 1;
+  }
+
+  .bars span:first-child::after {
+    transform: scaleX(1);
+  }
+}

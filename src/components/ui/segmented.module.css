@@ -1,0 +1,71 @@
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--paper-shade) 70%, transparent);
+  max-width: 100%;
+}
+
+.scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  scroll-snap-align: center;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+}
+
+.option:hover:not(:disabled):not(.checked) {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.option:focus-visible {
+  outline-offset: 1px;
+}
+
+.checked {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 2px 2px 0 var(--a0);
+}
+
+.option:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sm .option {
+  min-height: 32px;
+  padding: 0 11px;
+}

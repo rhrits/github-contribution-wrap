@@ -12,9 +12,27 @@ function resolveSiteUrl() {
 
 export const SITE_URL = resolveSiteUrl();
 export const SITE_NAME = "WRAP.";
-export const SITE_TITLE = "WRAP. GitHub Contribution Wrap";
+export const SITE_TITLE = "WRAP. The Commit Almanac: your GitHub year, read as weather";
+export const SITE_TAGLINE = "Your GitHub year, read as weather.";
 export const SITE_DESCRIPTION =
-  "Turn any GitHub contribution calendar into a forest heatmap, harbor fleet, skyline, commit current, or a 3D Bengaluru traffic map. Download a wrap image, unlock awards, and share the voyage. Built in India by Hritik Raj (@rhrits).";
+  "Type any GitHub username and get the Commit Almanac: an animated forecast of your year, a studio of shareable cards and stickers for Instagram, X, Threads, WhatsApp and LinkedIn, a video made on your device, and a 3D game where you chase your own contribution storms. Free, public data only. Built in India by Hritik Raj (@rhrits).";
+
+export const KEYWORDS = [
+  "GitHub wrapped",
+  "GitHub year in review",
+  "GitHub contribution wrap",
+  "developer year in review",
+  "contribution graph",
+  "GitHub stats card",
+  "commit streak",
+  "Commit Almanac",
+  "WRAP",
+  "Hritik Raj",
+  "rhrits",
+];
+
+/** Browser chrome colours for the light and dark paper stocks. */
+export const THEME_COLORS = { light: "#F3ECDD", dark: "#17131F", ember: "#FF5B23" } as const;
 
 export const GEO = {
   region: "IN",
@@ -42,7 +60,7 @@ export function jsonLd() {
       {
         "@type": "WebApplication",
         name: SITE_NAME,
-        alternateName: "GitHub Contribution Wrap",
+        alternateName: ["The Commit Almanac", "GitHub Contribution Wrap"],
         url: SITE_URL,
         image: new URL("/og.png", SITE_URL).toString(),
         logo: new URL("/logo.svg", SITE_URL).toString(),
@@ -69,6 +87,12 @@ export function jsonLd() {
           nationality: "Indian",
         },
         offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+        featureList: [
+          "Animated year-in-review story",
+          "Customisable share cards in story, post, square and wide formats",
+          "MP4 video export rendered in the browser",
+          "3D contribution game with generated music",
+        ],
       },
       {
         "@type": "Person",

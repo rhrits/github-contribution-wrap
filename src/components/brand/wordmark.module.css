@@ -1,0 +1,45 @@
+.mark {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.18em;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.word {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.letters {
+  font-family: var(--fd);
+  letter-spacing: -0.03em;
+  text-shadow: 0.05em 0.04em 0 color-mix(in srgb, var(--a1) 70%, transparent);
+}
+
+.ember {
+  width: 0.26em;
+  height: 0.26em;
+  margin-left: 0.06em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff7d6 0 18%, #ffd23f 30%, #ff8a00 58%, #ff3d00 82%, #a1003a 100%);
+  box-shadow: 0 0 0.18em 0.02em color-mix(in srgb, #ff8a00 70%, transparent);
+  animation: glow 2.2s ease-in-out infinite alternate;
+}
+
+.tagline {
+  font-family: var(--fm);
+  font-size: max(9px, 0.3em);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+@keyframes glow {
+  from {
+    box-shadow: 0 0 0.12em 0 color-mix(in srgb, #ff8a00 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0.32em 0.04em color-mix(in srgb, #ff5b23 75%, transparent);
+  }
+}

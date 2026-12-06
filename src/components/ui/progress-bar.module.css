@@ -1,0 +1,74 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.label {
+  color: var(--ink-soft);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pct {
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: relative;
+  height: 12px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-pill);
+  background: var(--paper-shade);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  width: calc(var(--p) * 100%);
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, transparent 0 30%, rgba(255, 247, 214, 0.75) 50%, transparent 70% 100%) 0 0 / 200% 100%,
+    linear-gradient(90deg, var(--fire-4), var(--fire-3) 35%, var(--fire-2) 70%, var(--fire-1));
+  animation: shimmer 1.6s linear infinite;
+  transition: width var(--dur-3) var(--ease-out);
+}
+
+.indeterminate .fill {
+  width: 40%;
+  animation:
+    shimmer 1.6s linear infinite,
+    sweep 1.8s var(--ease-out) infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0, 0 0;
+  }
+  to {
+    background-position: -100% 0, 0 0;
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}

@@ -1,0 +1,59 @@
+.swatch {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  touch-action: manipulation;
+}
+
+.dot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  border: 2px solid var(--sticker-ink);
+  box-shadow: 0 0 0 3px var(--sticker-paper), 0 3px 6px rgb(31 26 46 / 0.25);
+  transition: transform var(--dur-2) var(--ease-spring);
+}
+
+.core {
+  display: grid;
+  place-items: center;
+  width: 54%;
+  height: 54%;
+  border-radius: 50%;
+  border: 2px solid var(--ring);
+}
+
+.heat {
+  width: 40%;
+  height: 40%;
+  border-radius: 50%;
+}
+
+.swatch:hover .dot {
+  transform: scale(1.06) rotate(-8deg);
+}
+
+.selected .dot {
+  transform: scale(1.08);
+  box-shadow:
+    0 0 0 3px var(--sticker-paper),
+    0 0 0 6px var(--ink),
+    0 3px 6px rgb(31 26 46 / 0.25);
+}
+
+.name {
+  font-family: var(--fm);
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}

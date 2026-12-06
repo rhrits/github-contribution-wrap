@@ -1,0 +1,90 @@
+.sticker {
+  --bg: #ff5b23;
+  --fg: var(--sticker-ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.42em 0.85em 0.48em;
+  border: 2px solid var(--sticker-ink);
+  border-radius: var(--radius-pill);
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.38) 0 18%, transparent 30%),
+    var(--bg);
+  color: var(--fg);
+  font-family: var(--fs);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow:
+    0 0 0 4px var(--sticker-paper),
+    2px 5px 6px 2px rgb(31 26 46 / 0.3);
+  transform: rotate(var(--rot));
+  user-select: none;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.ember {
+  --bg: #ff5b23;
+}
+
+.pink {
+  --bg: #ff48b0;
+}
+
+.blue {
+  --bg: #3255a4;
+  --fg: #fffaf0;
+}
+
+.sun {
+  --bg: #ffd23f;
+}
+
+.ink {
+  --bg: #1f1a2e;
+  --fg: #fffaf0;
+}
+
+.paper {
+  --bg: #fffaf0;
+}
+
+.sm {
+  font-size: 0.78rem;
+}
+
+.md {
+  font-size: 1rem;
+}
+
+.lg {
+  font-size: clamp(1.15rem, 1rem + 0.8vw, 1.6rem);
+}
+
+.badge {
+  border-radius: 12px;
+}
+
+.star {
+  aspect-ratio: 1;
+  justify-content: center;
+  padding: 1.1em;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-align: center;
+  white-space: normal;
+  clip-path: polygon(50% 0, 61% 14%, 79% 8%, 80% 27%, 98% 32%, 88% 50%, 98% 68%, 80% 73%, 79% 92%, 61% 86%, 50% 100%, 39% 86%, 21% 92%, 20% 73%, 2% 68%, 12% 50%, 2% 32%, 20% 27%, 21% 8%, 39% 14%);
+  filter: drop-shadow(2px 4px 0 rgb(31 26 46 / 0.35));
+}
+
+.star .text {
+  max-width: 6em;
+  line-height: 0.95;
+}

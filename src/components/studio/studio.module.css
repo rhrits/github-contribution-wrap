@@ -1,0 +1,304 @@
+.studio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  padding-top: var(--safe-top);
+  overflow: hidden;
+  background-color: var(--paper);
+  background-image: var(--grain), var(--fibre);
+  background-size: 240px 240px, 400px 400px;
+  background-blend-mode: var(--grain-blend);
+  color: var(--ink);
+}
+
+/* ---------- header ---------- */
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  padding: 6px max(var(--space-3), var(--safe-right)) 6px max(var(--space-2), var(--safe-left));
+  border-bottom: 2px solid var(--ink);
+  box-shadow: 0 4px 0 -2px var(--paper), 0 5px 0 -2px var(--ink);
+  position: relative;
+  z-index: 2;
+}
+
+.title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font: 400 var(--step-1) / 1 var(--fd);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yearSelect {
+  position: relative;
+  flex: none;
+}
+
+.yearSelect select {
+  appearance: none;
+  min-height: 38px;
+  padding: 0 30px 0 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%) calc(100% - 16px) 50% / 5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--ink) 50%) calc(100% - 11px) 50% / 5px 5px no-repeat,
+    var(--paper-hi);
+  color: var(--ink);
+  font: 600 var(--step--1) / 1 var(--fb);
+  cursor: pointer;
+}
+
+.yearSelect select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.formatRow {
+  flex: none;
+  padding: 8px var(--space-3) 0;
+  min-width: 0;
+}
+
+/* ---------- stage ---------- */
+
+.stageBox {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-3);
+}
+
+.stageTools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  min-width: 0;
+}
+
+.cardInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cardTitle {
+  font: 400 var(--step-0) / 1.2 var(--fd);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cardIdea {
+  font: 400 var(--step--2) / 1.35 var(--fb);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolButtons {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.toolToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  font: 600 var(--step--2) / 1 var(--fm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.toolToggle[aria-pressed="true"] {
+  border-color: var(--a2);
+  background: var(--a2);
+  color: #fffaf0;
+}
+
+.toolToggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.toolToggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- rail + tab bar (phones) ---------- */
+
+.railRow {
+  flex: none;
+  padding: 4px var(--space-2) 0;
+  min-width: 0;
+}
+
+.tabbar {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 4px max(4px, var(--safe-right)) calc(4px + var(--safe-bottom)) max(4px, var(--safe-left));
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 10px / 1 var(--fm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tab[aria-pressed="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--a3) 30%, transparent);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.tabDot {
+  position: absolute;
+  top: 8px;
+  right: calc(50% - 16px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--a0);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+
+.empty {
+  margin: auto;
+  max-width: 32ch;
+  padding: var(--space-5);
+  text-align: center;
+  font: 500 var(--step-0) / 1.5 var(--fh);
+  color: var(--ink-soft);
+}
+
+/* ---------- desktop ---------- */
+
+.desktop .header {
+  gap: var(--space-3);
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+}
+
+.desktop .title {
+  flex: 0 1 auto;
+}
+
+.headerFormat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr) minmax(360px, 420px);
+}
+
+.railCol {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+  border-right: 1.5px solid var(--line-strong);
+  scrollbar-width: thin;
+}
+
+.stageCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: var(--space-3);
+}
+
+.stageCol .stageBox {
+  padding: var(--space-5);
+}
+
+.inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1.5px solid var(--line-strong);
+  background: color-mix(in srgb, var(--paper-hi) 55%, transparent);
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.inspector .tabs {
+  gap: 0;
+}
+
+.tabs > [role="tablist"] {
+  flex: none;
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.inspector .tabs [role="tab"] {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 0 8px;
+}
+
+.tabPanel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-4) var(--space-6);
+  scrollbar-width: thin;
+}

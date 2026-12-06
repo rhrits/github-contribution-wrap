@@ -1,0 +1,223 @@
+.area {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.frame {
+  position: relative;
+  border-radius: 6px;
+  background: var(--paper-shade);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 2px 0 rgb(var(--shadow-rgb) / 0.1),
+    0 24px 48px -22px rgb(var(--shadow-rgb) / 0.55);
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--fm);
+  font-size: var(--step--2);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* Only the stage swallows touch gestures; the rest of the page scrolls normally. */
+.surface {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: default;
+  outline: none;
+  border-radius: inherit;
+}
+
+.surface[data-kb="true"]:focus {
+  outline: 2px dashed var(--focus);
+  outline-offset: 5px;
+}
+
+.safe {
+  position: absolute;
+  border: 1.5px dashed color-mix(in srgb, var(--a2) 80%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--a2) 8%, transparent), color-mix(in srgb, var(--a2) 8%, transparent)) padding-box;
+  pointer-events: none;
+}
+
+.safeLabel {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--a2);
+  color: #fffaf0;
+  font-family: var(--fm);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.guideV,
+.guideH {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 80ms linear;
+  background: var(--a1);
+}
+
+.guideV {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+.guideH {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: center;
+  border: 1.5px solid var(--a2);
+  box-shadow: 0 0 0 1px rgb(255 250 240 / 0.7);
+  border-radius: 3px;
+  pointer-events: none;
+  cursor: move;
+}
+
+.stem {
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  width: 1.5px;
+  height: 22px;
+  background: var(--a2);
+  transform: translateX(-0.75px);
+}
+
+.handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--a2);
+  background: #fffaf0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* Bigger invisible hit area for fingers. */
+.handle::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+.tl {
+  top: -8px;
+  left: -8px;
+  cursor: nwse-resize;
+}
+.tr {
+  top: -8px;
+  right: -8px;
+  cursor: nesw-resize;
+}
+.bl {
+  bottom: -8px;
+  left: -8px;
+  cursor: nesw-resize;
+}
+.br {
+  bottom: -8px;
+  right: -8px;
+  cursor: nwse-resize;
+}
+
+.rotate {
+  left: 50%;
+  top: -40px;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  display: grid;
+  place-items: center;
+  background: var(--a2);
+  border-color: #fffaf0;
+  color: #fffaf0;
+  cursor: grab;
+}
+
+.rotate svg {
+  pointer-events: none;
+}
+
+.toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 8px 20px -8px rgb(var(--shadow-rgb) / 0.6);
+  z-index: 2;
+  white-space: nowrap;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: 600 var(--step--1) / 1 var(--fb);
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: color-mix(in srgb, var(--paper) 14%, transparent);
+}
+
+.tool:focus-visible {
+  outline: 2px solid var(--a3);
+  outline-offset: -2px;
+}
+
+.danger {
+  color: color-mix(in srgb, var(--a0) 80%, var(--paper));
+}

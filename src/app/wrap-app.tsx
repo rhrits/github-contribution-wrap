@@ -1,0 +1,160 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Landing } from "@/components/landing/landing";
+import { ForecastLoader } from "@/components/landing/forecast-loader";
+import { Hub } from "@/components/hub/hub";
+import { Toaster } from "@/components/ui";
+import { DEFAULT_PALETTE, paletteById } from "@/engine/palettes";
+import { isValidUsername, normalizeUsername } from "@/lib/github/username";
+import { buildWrapData } from "@/lib/wrap/stats";
+import type { WrapData, WrapPayload } from "@/lib/wrap/types";
+import type { RunResult } from "@/game/types";
+
+const StoryPlayer = dynamic(() => import("@/components/story/story-player").then((m) => m.StoryPlayer), { ssr: false });
+const Studio = dynamic(() => import("@/components/studio/studio").then((m) => m.Studio), { ssr: false });
+const GameLauncher = dynamic(() => import("@/components/game/game-launcher").then((m) => m.GameLauncher), { ssr: false });
+
+type Mode = "hub" | "story" | "game" | "studio";
+export type YearSelection = number | "all";
+
+const PALETTE_KEY = "wrap:palette";
+
+export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) {
+  const [data, setData] = useState<WrapData | null>(null);
+  const [pendingLogin, setPendingLogin] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("hub");
+  const [yearIndex, setYearIndex] = useState<YearSelection>(0);
+  const [paletteId, setPaletteId] = useState(DEFAULT_PALETTE.id);
+  const [studioCard, setStudioCard] = useState<string | null>(null);
+  const [runResult, setRunResult] = useState<RunResult | null>(null);
+  const requestId = useRef(0);
+  const booted = useRef(false);
+
+  const palette = useMemo(() => paletteById(paletteId), [paletteId]);
+
+  const load = useCallback(async (raw: string) => {
+    const login = normalizeUsername(raw);
+    if (!isValidUsername(login)) {
+      setError("That does not look like a GitHub username.");
+      return;
+    }
+    const id = ++requestId.current;
+    setError(null);
+    setPendingLogin(login);
+    try {
+      const response = await fetch(`/api/github/contributions?username=${encodeURIComponent(login)}`);
+      const body = (await response.json().catch(() => null)) as (WrapPayload & { error?: string }) | null;
+      if (id !== requestId.current) return;
+      if (!response.ok || !body || body.error) throw new Error(body?.error || "Could not read the skies for that user.");
+      const next = buildWrapData(body);
+      if (!next.years.length) throw new Error("No public contribution calendar found for that user.");
+      setData(next);
+      setYearIndex(0);
+      setMode("hub");
+      setRunResult(null);
+      const url = new URL(window.location.href);
+      url.searchParams.set("u", next.payload.user.login);
+      window.history.replaceState(null, "", url);
+    } catch (cause) {
+      if (id !== requestId.current) return;
+      setData(null);
+      setError(cause instanceof Error ? cause.message : "Could not read the skies for that user.");
+    } finally {
+      if (id === requestId.current) setPendingLogin(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    const stored = window.localStorage.getItem(PALETTE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore of a persisted preference
+    if (stored) setPaletteId(paletteById(stored).id);
+    if (initialUsername) void load(initialUsername);
+  }, [initialUsername, load]);
+
+  const changePalette = useCallback((id: string) => {
+    setPaletteId(paletteById(id).id);
+    window.localStorage.setItem(PALETTE_KEY, id);
+  }, []);
+
+  const reset = useCallback(() => {
+    requestId.current += 1;
+    setData(null);
+    setError(null);
+    setMode("hub");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("u");
+    window.history.replaceState(null, "", url);
+  }, []);
+
+  const openStudio = useCallback((cardId?: string) => {
+    setStudioCard(cardId ?? null);
+    setMode("studio");
+  }, []);
+
+  let screen: React.ReactNode;
+  if (pendingLogin) {
+    screen = <ForecastLoader login={pendingLogin} />;
+  } else if (!data) {
+    screen = <Landing initialUsername={initialUsername} loading={false} error={error} onSubmit={(value) => void load(value)} />;
+  } else if (mode === "story") {
+    screen = (
+      <StoryPlayer
+        data={data}
+        yearIndex={yearIndex}
+        palette={palette}
+        runResult={runResult}
+        onExit={() => setMode("hub")}
+        onOpenStudio={openStudio}
+      />
+    );
+  } else if (mode === "game" && yearIndex !== "all") {
+    screen = (
+      <GameLauncher
+        year={data.years[yearIndex]}
+        login={data.payload.user.login}
+        palette={palette}
+        onFinish={(result) => {
+          setRunResult(result);
+          setMode("story");
+        }}
+        onExit={() => setMode("hub")}
+      />
+    );
+  } else if (mode === "studio") {
+    screen = (
+      <Studio
+        data={data}
+        yearIndex={yearIndex}
+        onYearChange={setYearIndex}
+        palette={palette}
+        onPaletteChange={changePalette}
+        initialCardId={studioCard}
+        onExit={() => setMode("hub")}
+      />
+    );
+  } else {
+    screen = (
+      <Hub
+        data={data}
+        yearIndex={yearIndex}
+        onYearChange={setYearIndex}
+        palette={palette}
+        onPaletteChange={changePalette}
+        onPick={(next) => (next === "studio" ? openStudio() : setMode(next))}
+        onReset={reset}
+      />
+    );
+  }
+
+  return (
+    <div data-palette={palette.id} className="wrap-root">
+      {screen}
+      <Toaster />
+    </div>
+  );
+}

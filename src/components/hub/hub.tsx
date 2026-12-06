@@ -1,0 +1,366 @@
+"use client";
+
+import { ArrowRight, Clapperboard, Gamepad2, RotateCcw, WandSparkles } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+import { Mascot, type MascotId, type MascotPose } from "@/components/brand/mascot";
+import { Wordmark } from "@/components/brand/wordmark";
+import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/hint";
+import { Segmented } from "@/components/ui/segmented";
+import { StickerTag } from "@/components/ui/sticker-tag";
+import { Swatch } from "@/components/ui/swatch";
+import { PALETTES, type Palette } from "@/engine/palettes";
+import { avatarProxyUrl } from "@/lib/github/avatar";
+import { compactNumber, formatDay } from "@/lib/wrap/stats";
+import type { AllTimeStats, WrapData, YearStats } from "@/lib/wrap/types";
+import styles from "./hub.module.css";
+
+type HubMode = "story" | "game" | "studio";
+
+type HubProps = {
+  data: WrapData;
+  yearIndex: number | "all";
+  onYearChange: (yearIndex: number | "all") => void;
+  palette: Palette;
+  onPaletteChange: (id: string) => void;
+  onPick: (mode: HubMode) => void;
+  onReset: () => void;
+};
+
+const MASCOTS: MascotId[] = ["pip", "ember", "sprout", "mote"];
+
+function asMascot(id: string | undefined): MascotId {
+  return MASCOTS.includes(id as MascotId) ? (id as MascotId) : "pip";
+}
+
+function fmt(value: number) {
+  return value.toLocaleString("en-US");
+}
+
+type Summary = {
+  heading: string;
+  total: number;
+  totalLabel: string;
+  persona: { name: string; line: string; mascot: MascotId };
+  facts: { label: string; value: string; note?: string; meter?: number }[];
+};
+
+function yearSummary(stats: YearStats): Summary {
+  const streak = stats.longestStreak.length;
+  return {
+    heading: `${stats.year} forecast`,
+    total: stats.total,
+    totalLabel: stats.inProgress ? `contributions in ${stats.year}, so far` : `contributions in ${stats.year}`,
+    persona: { name: stats.persona.name, line: stats.persona.line, mascot: asMascot(stats.persona.mascot) },
+    facts: [
+      {
+        label: "Storm rating",
+        value: stats.power.name,
+        note: `Category ${stats.power.rank} of ${stats.power.of}`,
+        meter: (stats.power.rank - 1 + stats.power.progress) / stats.power.of,
+      },
+      { label: "Longest heatwave", value: `${fmt(streak)} ${streak === 1 ? "day" : "days"}`, note: streak ? "in a row" : "a calm year" },
+      {
+        label: "Rainy season",
+        value: stats.bestMonth && stats.bestMonth.total > 0 ? stats.bestMonth.label : "Clear all year",
+        note: stats.bestMonth && stats.bestMonth.total > 0 ? `${fmt(stats.bestMonth.total)} contributions` : undefined,
+      },
+      {
+        label: "Weather days",
+        value: fmt(stats.activeDays),
+        note: `${Math.round(stats.activeShare * 100)}% of ${fmt(stats.elapsedDays)} days`,
+      },
+    ],
+  };
+}
+
+function allTimeSummary(all: AllTimeStats, years: YearStats[]): Summary {
+  const best = years.find((year) => year.year === all.bestYear?.year) ?? years[0];
+  const busiest = all.busiestDay;
+  return {
+    heading: "All-time record",
+    total: all.total,
+    totalLabel: all.firstYear ? `contributions since ${all.firstYear}` : "contributions on record",
+    persona: {
+      name: best ? `${best.persona.name} climate` : "Four Seasons",
+      line: `${all.yearsActive} ${all.yearsActive === 1 ? "year" : "years"} of weather on Commit Isle.`,
+      mascot: asMascot(best?.persona.mascot),
+    },
+    facts: [
+      { label: "Best year", value: all.bestYear ? String(all.bestYear.year) : "Still forming", note: all.bestYear ? `${fmt(all.bestYear.total)} contributions` : undefined },
+      {
+        label: "Longest heatwave",
+        value: `${fmt(all.longestStreak.length)} ${all.longestStreak.length === 1 ? "day" : "days"}`,
+        note: all.longestStreak.start ? `from ${formatDay(all.longestStreak.start, { month: "short", day: "numeric", year: "numeric" })}` : undefined,
+      },
+      {
+        label: "Biggest storm",
+        value: busiest && busiest.count > 0 ? formatDay(busiest.date, { month: "short", day: "numeric", year: "numeric" }) : "None yet",
+        note: busiest && busiest.count > 0 ? `${fmt(busiest.count)} in one day` : undefined,
+      },
+      { label: "Stormiest weekday", value: all.bestWeekday?.label ?? "None yet", note: `${fmt(all.activeDays)} weather days` },
+    ],
+  };
+}
+
+/** The almanac page for a loaded profile: identity, season picker, forecast summary and the three modes. */
+export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, onPick, onReset }: HubProps) {
+  const { user } = data.payload;
+  const isAll = yearIndex === "all";
+  const stats = isAll ? null : data.years[yearIndex] ?? data.years[0] ?? null;
+  const summary = stats ? yearSummary(stats) : allTimeSummary(data.allTime, data.years);
+  const displayName = user.name?.trim() || user.login;
+  const joined = user.createdAt ? new Date(user.createdAt).getUTCFullYear() : null;
+  const pose: MascotPose = summary.total === 0 ? "sleepy" : summary.total > 500 ? "cheer" : "happy";
+
+  const yearOptions = [
+    ...data.years.map((year, index) => ({ value: index as number | "all", label: String(year.year) })),
+    { value: "all" as number | "all", label: "All time" },
+  ];
+
+  return (
+    <div className={styles.hub} data-palette={palette.id}>
+      <header className={["page-width", styles.bar].join(" ")}>
+        <Wordmark size={26} />
+        <Button variant="ghost" size="sm" icon={<RotateCcw size={16} aria-hidden="true" />} onClick={onReset}>
+          Try another username
+        </Button>
+      </header>
+
+      <main className={["page-width", styles.spread].join(" ")}>
+        <section className={styles.left} aria-labelledby="hub-name">
+          <p className={["t-label", styles.entry].join(" ")}>Almanac entry · Commit Isle</p>
+          <div className={styles.identity}>
+            <div className={styles.polaroid}>
+              <span className={["tape", styles.polaroidTape].join(" ")} aria-hidden="true" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- same-origin proxied avatar, sized by CSS */}
+              <img
+                src={avatarProxyUrl(user.avatarUrl, 192)}
+                alt={`${user.login}'s avatar`}
+                width={96}
+                height={96}
+                className={styles.avatar}
+                decoding="async"
+              />
+            </div>
+            <div className={styles.who}>
+              <h1 id="hub-name" className={["t-display", styles.name].join(" ")}>
+                {displayName}
+              </h1>
+              <p className={styles.handle}>
+                <a href={user.htmlUrl} target="_blank" rel="noopener noreferrer">
+                  @{user.login}
+                </a>
+              </p>
+              {joined || user.location ? (
+                <p className={styles.meta}>
+                  {joined ? <span>On GitHub since {joined}</span> : null}
+                  {user.location ? <span>{user.location}</span> : null}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className={styles.control}>
+            <span className="t-label">Season</span>
+            <Segmented
+              label="Choose a year"
+              options={yearOptions}
+              value={yearIndex}
+              onChange={onYearChange}
+              scroll
+            />
+          </div>
+
+          <div className={styles.control}>
+            <span className="t-label">
+              Ink set · <span className={styles.paletteName}>{palette.name}</span>
+            </span>
+            <div className={styles.swatches} role="group" aria-label="Palette">
+              {PALETTES.map((option) => (
+                <Swatch key={option.id} palette={option} selected={option.id === palette.id} onSelect={onPaletteChange} size={36} />
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.stickers}>
+            {stats?.stickers.slice(0, 3).map((sticker, index) => (
+              <StickerTag key={sticker.id} tone={(["pink", "sun", "blue"] as const)[index]} rotate={[-5, 3, -2][index]} size="sm">
+                {sticker.label}
+              </StickerTag>
+            ))}
+            {stats && stats.stickers.length > 3 ? (
+              <span className={styles.moreStickers}>+{stats.stickers.length - 3} stickers in the studio</span>
+            ) : null}
+          </div>
+        </section>
+
+        <section className={styles.right} aria-labelledby="hub-forecast">
+          <div className={styles.lantern}>
+            <div className={["fire-glow", styles.fire].join(" ")} aria-hidden="true" />
+            <div className={["glass", styles.pane].join(" ")}>
+              <div className={styles.paneHead}>
+                <h2 id="hub-forecast" className="t-label">
+                  {summary.heading}
+                </h2>
+                <span className="t-label" aria-hidden="true">
+                  ✦ Commit Isle
+                </span>
+              </div>
+              <p className={styles.totalRow}>
+                <span className={["t-numeral", styles.total].join(" ")}>{compactNumber(summary.total)}</span>
+                <span className={styles.totalLabel}>{summary.totalLabel}</span>
+              </p>
+              <div className={styles.persona}>
+                <Mascot id={summary.persona.mascot} pose={pose} size={92} className={styles.personaMascot} />
+                <div>
+                  <p className="t-label">Climate type</p>
+                  <p className={["t-display", styles.personaName].join(" ")}>{summary.persona.name}</p>
+                  <p className={["t-hand", styles.personaLine].join(" ")}>{summary.persona.line}</p>
+                </div>
+              </div>
+              {stats ? <YearStrip stats={stats} /> : <YearsBars all={data.allTime} />}
+            </div>
+          </div>
+
+          <dl className={styles.facts}>
+            {summary.facts.map((fact) => (
+              <div key={fact.label} className={styles.fact}>
+                <dt className="t-label">{fact.label}</dt>
+                <dd>
+                  <span className={styles.factValue}>{fact.value}</span>
+                  {fact.note ? <span className={styles.factNote}>{fact.note}</span> : null}
+                  {fact.meter !== undefined ? (
+                    <span className={styles.meter} aria-hidden="true">
+                      <span style={{ width: `${Math.round(fact.meter * 100)}%` }} />
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </main>
+
+      <section className={["page-width", styles.modes].join(" ")} aria-label="What to open">
+        <ModeCard
+          tone="story"
+          title="Watch the forecast"
+          body="Your year as a swipeable weather story, about a minute long."
+          icon={<Clapperboard size={22} aria-hidden="true" />}
+          mascot="ember"
+          onClick={() => onPick("story")}
+        />
+        <ModeCard
+          tone="game"
+          title="Chase the storm"
+          body={isAll ? "Pick a single year to play its storm." : `Run through ${stats?.year ?? "the year"} and catch every ember. Music included.`}
+          icon={<Gamepad2 size={22} aria-hidden="true" />}
+          mascot="pip"
+          disabled={isAll}
+          onClick={() => onPick("game")}
+        />
+        <ModeCard
+          tone="studio"
+          title="Open the studio"
+          body="Cards, stickers and palettes. Export PNG or MP4 for Stories, posts, X and LinkedIn."
+          icon={<WandSparkles size={22} aria-hidden="true" />}
+          mascot="sprout"
+          onClick={() => onPick("studio")}
+        />
+      </section>
+
+      <footer className={["page-width", styles.foot].join(" ")}>
+        <Hint>Read from the public calendar on {formatDay(data.payload.fetchedAt.slice(0, 10), { month: "long", day: "numeric", year: "numeric" })}.</Hint>
+      </footer>
+    </div>
+  );
+}
+
+function ModeCard({
+  tone,
+  title,
+  body,
+  icon,
+  mascot,
+  disabled = false,
+  onClick,
+}: {
+  tone: "story" | "game" | "studio";
+  title: string;
+  body: string;
+  icon: ReactNode;
+  mascot: MascotId;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className={[styles.mode, styles[tone]].join(" ")} onClick={onClick} disabled={disabled}>
+      <span className={["tape", styles.modeTape].join(" ")} aria-hidden="true" />
+      <span className={styles.modeIcon}>{icon}</span>
+      <span className={styles.modeText}>
+        <span className={["t-display", styles.modeTitle].join(" ")}>{title}</span>
+        <span className={styles.modeBody}>{body}</span>
+      </span>
+      <span className={styles.modeGo} aria-hidden="true">
+        <ArrowRight size={22} />
+      </span>
+      <Mascot id={mascot} pose={disabled ? "sleepy" : "idle"} size={78} className={styles.modeMascot} />
+    </button>
+  );
+}
+
+const CELL = 11;
+const GAP = 2;
+
+function YearStrip({ stats }: { stats: YearStats }) {
+  const width = stats.weeks.length * (CELL + GAP) - GAP;
+  const height = 7 * (CELL + GAP) - GAP;
+  return (
+    <figure className={styles.strip}>
+      <svg viewBox={`0 0 ${width} ${height}`} className={styles.stripSvg} role="img" aria-label={`Contribution calendar for ${stats.year}`}>
+        {stats.weeks.map((week, x) =>
+          week.map((day, y) =>
+            day ? (
+              <rect
+                key={day.date}
+                x={x * (CELL + GAP)}
+                y={y * (CELL + GAP)}
+                width={CELL}
+                height={CELL}
+                rx={2.5}
+                style={{ fill: `var(--heat-${Math.max(0, Math.min(4, day.level))})` } as CSSProperties}
+              />
+            ) : null,
+          ),
+        )}
+      </svg>
+      <figcaption className={styles.stripKey} aria-hidden="true">
+        <span>Clear</span>
+        {[0, 1, 2, 3, 4].map((level) => (
+          <i key={level} style={{ background: `var(--heat-${level})` }} />
+        ))}
+        <span>Thunder</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function YearsBars({ all }: { all: AllTimeStats }) {
+  const max = Math.max(1, ...all.perYear.map((year) => year.total));
+  const years = all.perYear.slice(-12);
+  return (
+    <figure className={styles.bars} role="img" aria-label="Contributions per year">
+      {years.map((year) => {
+        const share = year.total / max;
+        const level = year.total === 0 ? 0 : Math.max(1, Math.ceil(share * 4));
+        return (
+          <span key={year.year} className={styles.barCol}>
+            <span className={styles.yearBar} style={{ height: `${Math.max(4, share * 100)}%`, background: `var(--heat-${level})` }} />
+            <span className={styles.barYear}>&apos;{String(year.year).slice(2)}</span>
+          </span>
+        );
+      })}
+    </figure>
+  );
+}

@@ -1,0 +1,210 @@
+.mascot {
+  overflow: visible;
+  flex: none;
+}
+
+.body,
+.eyes,
+.flicker,
+.flickerInner,
+.sway,
+.arms,
+.sparkles,
+.zzz,
+.shadow {
+  transform-box: fill-box;
+}
+
+.body {
+  transform-origin: 50% 100%;
+  animation: breathe 3.2s ease-in-out infinite;
+}
+
+.shadow {
+  transform-origin: 50% 50%;
+  animation: shadow 3.2s ease-in-out infinite;
+}
+
+.eyes {
+  transform-origin: 50% 50%;
+  animation: blink 4.6s infinite;
+}
+
+.happy .body {
+  animation: hop 1.4s var(--ease-out, ease-out) infinite;
+}
+
+.happy .shadow {
+  animation: shadowHop 1.4s var(--ease-out, ease-out) infinite;
+}
+
+.cheer .body {
+  animation: jump 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+}
+
+.cheer .shadow {
+  animation: shadowHop 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+}
+
+.sleepy .body {
+  animation: breathe 5.2s ease-in-out infinite;
+}
+
+.arms {
+  transform-origin: 50% 100%;
+  animation: wave 0.45s ease-in-out infinite alternate;
+}
+
+.flicker {
+  transform-origin: 50% 100%;
+  animation: flicker 1.1s ease-in-out infinite alternate;
+}
+
+.flickerInner {
+  transform-origin: 50% 100%;
+  animation: flicker 0.8s ease-in-out infinite alternate-reverse;
+}
+
+.sway {
+  transform-origin: 50% 100%;
+  animation: sway 3.8s ease-in-out infinite alternate;
+}
+
+.sparkles {
+  transform-origin: 50% 50%;
+  animation: twinkle 1.6s ease-in-out infinite;
+}
+
+.zzz {
+  animation: drift 3s ease-in-out infinite;
+}
+
+.still *,
+.still {
+  animation: none !important;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.025, 0.97);
+  }
+}
+
+@keyframes shadow {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(1.05);
+  }
+}
+
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  12% {
+    transform: translateY(0) scale(1.06, 0.92);
+  }
+  40% {
+    transform: translateY(-9%) scale(0.97, 1.04);
+  }
+  70% {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+}
+
+@keyframes jump {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.06, 0.92);
+  }
+  45% {
+    transform: translateY(-16%) scale(0.95, 1.06);
+  }
+}
+
+@keyframes shadowHop {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.16;
+  }
+  45% {
+    transform: scaleX(0.7);
+    opacity: 0.08;
+  }
+}
+
+@keyframes wave {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes flicker {
+  0% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+  50% {
+    transform: scale(0.97, 1.05) skewX(-2.5deg);
+  }
+  100% {
+    transform: scale(1.02, 0.98) skewX(2deg);
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    transform: scale(0.8) rotate(0deg);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.1) rotate(20deg);
+    opacity: 1;
+  }
+}
+
+@keyframes drift {
+  0% {
+    transform: translate(0, 4px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(6px, -10px);
+    opacity: 0;
+  }
+}

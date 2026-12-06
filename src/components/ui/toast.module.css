@@ -1,0 +1,90 @@
+.region {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + var(--safe-bottom));
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100vw - 24px, 420px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stack:empty {
+  display: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 8px 8px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--a0);
+  font-size: var(--step--1);
+  font-weight: 600;
+  pointer-events: auto;
+  animation: pop var(--dur-3) var(--ease-spring) both;
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--a3);
+  box-shadow: 0 0 8px var(--a3);
+}
+
+.success .dot {
+  background: var(--a0);
+  box-shadow: 0 0 8px var(--a0);
+}
+
+.error {
+  box-shadow: 4px 4px 0 var(--a1);
+}
+
+.error .dot {
+  background: var(--a1);
+  box-shadow: 0 0 8px var(--a1);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+
+.close:hover {
+  background: color-mix(in srgb, var(--paper) 14%, transparent);
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}

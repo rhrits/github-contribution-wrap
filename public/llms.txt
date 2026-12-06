@@ -1,19 +1,28 @@
-# WRAP.
+# WRAP. The Commit Almanac
 
-> GitHub contribution wrap by Hritik Raj (@rhrits). Built in India.
+> Your GitHub year, read as weather. A free web app by Hritik Raj (@rhrits), built in India.
 
-WRAP. is a free web app that turns any public GitHub contribution calendar into a forest heatmap, harbor fleet, skyline, or commit current. Users can inspect days, unlock awards, download a wrap image, and share a thought.
+WRAP. turns any public GitHub contribution calendar into a forecast for "Commit Isle": contributions are rain, streaks are heatwaves, the busiest day is the big storm, the best month is the rainy season, and zero-contribution days are clear skies.
 
-## Product
-- Name: WRAP.
-- Category: Developer tool / GitHub visualization
-- Price: Free (INR 0)
-- Origin: India
-- Author: Hritik Raj (@rhrits)
-- Source: https://github.com/rhrits/github-contribution-wrap
+## What you get
+- Story: an animated, swipeable year-in-review told as a weather forecast (climate type, storm rating, longest heatwave, rainy season).
+- Studio: shareable cards in Story 9:16, Post 4:5, Square 1:1, Wide 16:9 and 1200x630 link-card sizes, with palettes, unlockable stickers and privacy toggles. Export PNG, or MP4 video with generated music.
+- Game: a 3D run through your own contribution calendar with a soundtrack generated from your year.
+- Share targets: Instagram Stories and posts, WhatsApp Status, Threads, X and LinkedIn.
+
+## Privacy
+- Public data only: the contribution calendar, public profile, public repos and their languages. No sign-in.
+- Cards, story, game, music and video are rendered on the user's device. Nothing is stored server-side.
 
 ## How to use
-Open the site, enter a GitHub username (or `/?u=username`), and WRAP. loads public contribution years.
+Open the site and enter a GitHub username, or link directly with `/?u=username`.
+
+## Product
+- Name: WRAP. (The Commit Almanac)
+- Category: Developer tool / GitHub year in review
+- Price: Free
+- Author: Hritik Raj (@rhrits)
+- Source: https://github.com/rhrits/github-contribution-wrap
 
 ## Contact
 - GitHub: https://github.com/rhrits

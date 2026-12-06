@@ -1,0 +1,69 @@
+.frame {
+  position: relative;
+  transform: rotate(var(--tilt, 0deg));
+}
+
+.paper {
+  position: relative;
+  color: var(--ink);
+}
+
+.fill {
+  height: 100%;
+}
+
+.rounded {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.lifted {
+  box-shadow: var(--shadow-paper);
+}
+
+.tapeLeft {
+  top: -6px;
+  left: -22px;
+}
+
+.tapeRight {
+  top: -6px;
+  right: -22px;
+}
+
+.tapeTop {
+  top: -13px;
+  left: calc(50% - 46px);
+}
+
+.glass {
+  border-radius: var(--radius-lg);
+}
+
+.lantern {
+  position: relative;
+  isolation: isolate;
+}
+
+.fire {
+  position: absolute;
+  z-index: -1;
+  left: 8%;
+  right: 8%;
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+.bottom {
+  bottom: -6%;
+  height: 78%;
+}
+
+.center {
+  top: 12%;
+  bottom: 12%;
+}
+
+.pane {
+  height: 100%;
+}

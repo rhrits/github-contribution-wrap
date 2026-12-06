@@ -1,0 +1,30 @@
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--step--1);
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 0.15em;
+}
+
+.ember {
+  color: var(--accent-text);
+}
+
+.error {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.hand {
+  font-family: var(--fh);
+  font-variation-settings: "INFM" 100, "BNCE" 40;
+  font-size: var(--step-0);
+}

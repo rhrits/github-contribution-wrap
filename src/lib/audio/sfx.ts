@@ -1,0 +1,125 @@
+import { mulberry32 } from "@/engine/rng";
+import { mtof } from "./synth";
+
+/** Key the effects are pitched to: the playing score's tonic and pentatonic. */
+export type Tuning = { rootPc: number; pentatonic: number[] };
+
+export type SfxKind = "pickup" | "combo" | "miss" | "gate" | "boost" | "fanfare" | "tap";
+
+/** Pentatonic ladder from around C5 upward. */
+function degree(tuning: Tuning, i: number) {
+  const p = tuning.pentatonic;
+  const octave = Math.floor(i / p.length);
+  return 72 + tuning.rootPc - (tuning.rootPc > 6 ? 12 : 0) + p[((i % p.length) + p.length) % p.length] + 12 * octave;
+}
+
+let noise: { ctx: BaseAudioContext; buffer: AudioBuffer } | null = null;
+function noiseBuffer(ctx: BaseAudioContext) {
+  if (noise?.ctx !== ctx) {
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.6), ctx.sampleRate);
+    const d = buffer.getChannelData(0);
+    const r = mulberry32(5);
+    for (let i = 0; i < d.length; i += 1) d[i] = r() * 2 - 1;
+    noise = { ctx, buffer };
+  }
+  return noise.buffer;
+}
+
+function tone(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  midi: number,
+  t: number,
+  o: { type?: OscillatorType; vel?: number; dur?: number; attack?: number; bend?: number; fm?: number; pan?: number },
+) {
+  const { type = "triangle", vel = 0.3, dur = 0.12, attack = 0.004, bend = 0, fm = 0, pan = 0 } = o;
+  const f = mtof(midi);
+  const osc = new OscillatorNode(ctx, { type, frequency: f });
+  if (bend) {
+    osc.frequency.setValueAtTime(f, t);
+    osc.frequency.exponentialRampToValueAtTime(mtof(midi + bend), t + dur);
+  }
+  const amp = new GainNode(ctx, { gain: 0 });
+  amp.gain.setValueAtTime(0, t);
+  amp.gain.linearRampToValueAtTime(vel, t + attack);
+  amp.gain.setTargetAtTime(0, t + attack, dur / 4);
+  const end = t + attack + dur + 0.05;
+  if (fm) {
+    const m = new OscillatorNode(ctx, { frequency: f * fm });
+    const idx = new GainNode(ctx, { gain: 0 });
+    idx.gain.setValueAtTime(f * 1.5, t);
+    idx.gain.setTargetAtTime(0, t, dur / 3);
+    m.connect(idx).connect(osc.frequency);
+    m.start(t);
+    m.stop(end);
+  }
+  osc.connect(amp);
+  (pan ? amp.connect(new StereoPannerNode(ctx, { pan })) : amp).connect(out);
+  osc.start(t);
+  osc.stop(end);
+}
+
+function whoosh(ctx: BaseAudioContext, out: AudioNode, t: number, dur: number, from: number, to: number, vel: number) {
+  const src = new AudioBufferSourceNode(ctx, { buffer: noiseBuffer(ctx), loop: true });
+  const bp = new BiquadFilterNode(ctx, { type: "bandpass", Q: 1.8, frequency: from });
+  bp.frequency.setValueAtTime(from, t);
+  bp.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const amp = new GainNode(ctx, { gain: 0 });
+  amp.gain.setValueAtTime(0, t);
+  amp.gain.linearRampToValueAtTime(vel, t + dur * 0.4);
+  amp.gain.linearRampToValueAtTime(0, t + dur);
+  src.connect(bp).connect(amp).connect(out);
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+
+/** Every effect is a few short-lived nodes into `out`; they never touch the music session. */
+export function playSfx(ctx: BaseAudioContext, out: AudioNode, tuning: Tuning, kind: SfxKind, arg = 0) {
+  const t = ctx.currentTime + 0.005;
+  const deg = (i: number) => degree(tuning, i);
+  switch (kind) {
+    case "pickup": {
+      // arg folds level (0-4) and the running pickup chain into one ladder position.
+      const i = Math.max(0, Math.round(arg));
+      tone(ctx, out, deg(i), t, { type: "sine", fm: 2, vel: 0.26, dur: 0.14 });
+      tone(ctx, out, deg(i + 2), t + 0.055, { type: "sine", fm: 2, vel: 0.22, dur: 0.2 });
+      break;
+    }
+    case "combo": {
+      const count = Math.min(6, Math.max(2, Math.round(arg)));
+      for (let k = 0; k < count; k += 1) {
+        tone(ctx, out, deg(k + Math.min(arg, 8)), t + k * 0.045, { type: "square", vel: 0.09, dur: 0.07, pan: (k % 2 ? 0.3 : -0.3) });
+      }
+      tone(ctx, out, deg(count + Math.min(arg, 8) + 2), t + count * 0.045, { type: "sine", fm: 3, vel: 0.22, dur: 0.35 });
+      break;
+    }
+    case "miss": {
+      tone(ctx, out, degree(tuning, 0) - 24, t, { type: "sawtooth", vel: 0.12, dur: 0.24, bend: -7 });
+      tone(ctx, out, degree(tuning, 0) - 36, t, { type: "sine", vel: 0.3, dur: 0.18, bend: -5 });
+      break;
+    }
+    case "gate": {
+      whoosh(ctx, out, t, 0.32, 500, 4500, 0.16);
+      [0, 2, 4].forEach((k) => tone(ctx, out, deg(k) - 12, t + 0.06, { type: "triangle", vel: 0.12, dur: 0.25 }));
+      break;
+    }
+    case "boost": {
+      whoosh(ctx, out, t, 0.5, 300, 6000, 0.14);
+      tone(ctx, out, deg(0) - 12, t, { type: "sawtooth", vel: 0.08, dur: 0.5, bend: 24 });
+      tone(ctx, out, deg(0) - 24, t, { type: "square", vel: 0.05, dur: 0.5, bend: 24 });
+      break;
+    }
+    case "fanfare": {
+      [0, 1, 2, 5].forEach((k, i) =>
+        tone(ctx, out, deg(k), t + i * 0.12, { type: "square", vel: 0.1, dur: i === 3 ? 0.9 : 0.1 }),
+      );
+      [0, 2, 4].forEach((k) => tone(ctx, out, deg(k) - 12, t + 0.36, { type: "triangle", vel: 0.16, dur: 1.2, attack: 0.02 }));
+      tone(ctx, out, deg(5) + 12, t + 0.36, { type: "sine", fm: 3.5, vel: 0.14, dur: 1.4 });
+      break;
+    }
+    case "tap": {
+      tone(ctx, out, deg(4) + 12, t, { type: "sine", vel: 0.1, dur: 0.035, bend: -5 });
+      break;
+    }
+  }
+}
