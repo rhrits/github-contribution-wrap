@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { WrapApp } from "./wrap-app";
 import { isValidUsername, normalizeUsername } from "@/lib/github/username";
-import { AUTHOR, GEO, OG_SIZE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, ogImagePath } from "@/lib/seo";
+import { AUTHOR, GEO, OG_SIZE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_YEAR, ogImagePath } from "@/lib/seo";
 
 type Search = Promise<{ u?: string | string[] }>;
 
@@ -13,8 +13,8 @@ function cleanUsername(value: string | string[] | undefined) {
 export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {
   const username = cleanUsername((await searchParams).u);
   if (!username) return { title: { absolute: SITE_TITLE }, description: SITE_DESCRIPTION };
-  const title = `@${username}'s GitHub year, read as weather`;
-  const description = `The Commit Almanac for @${username}: a year of public GitHub contributions read as weather. Watch the story, make shareable cards and a video, then play the 3D run.`;
+  const title = `@${username}'s GitHub Wrapped ${SITE_YEAR}`;
+  const description = `@${username}'s GitHub year in review: contribution heatmap, longest streak, busiest day and top languages. Watch the story, share the cards and make your own GitHub Wrapped ${SITE_YEAR}.`;
   const url = `/?u=${encodeURIComponent(username)}`;
   const image = { url: ogImagePath(username), ...OG_SIZE, alt: `WRAP. The Commit Almanac forecast for @${username}` };
   return {

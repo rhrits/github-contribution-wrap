@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Cpu, EyeOff, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { FAQ } from "@/lib/seo";
 import { useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Credit } from "@/components/brand/credit";
 import { Mascot } from "@/components/brand/mascot";
@@ -136,10 +137,10 @@ export function Landing({ initialUsername = "", loading, error, onSubmit, onOpen
           <div className={styles.copy}>
             <p className={["t-label", styles.kicker].join(" ")}>
               <span className={styles.kickerDot} aria-hidden="true" />
-              Field guide for developers · {year} edition
+              GitHub year in review · {year} edition
             </p>
             <h1 id="hero-title" className={["t-display", styles.title].join(" ")}>
-              Your GitHub year, <span className={styles.titleAccent}>read as weather.</span>
+              Your GitHub Wrapped, <span className={styles.titleAccent}>read as weather.</span>
             </h1>
             <p className={styles.lede}>
               We read a public contribution calendar and print the forecast: the heatwaves, the big storm, the rainy season and the calm days. Then
@@ -348,6 +349,23 @@ export function Landing({ initialUsername = "", loading, error, onSubmit, onOpen
                 </p>
               </div>
             </aside>
+          </div>
+        </section>
+
+        <section id="faq" className={["page-width", styles.section].join(" ")} aria-labelledby="faq-title">
+          <div className={styles.sectionHead}>
+            <p className="t-label">§ 5 · Questions</p>
+            <h2 id="faq-title" className={["t-display", styles.sectionTitle].join(" ")}>
+              GitHub Wrapped, answered
+            </h2>
+          </div>
+          <div className={styles.faq}>
+            {FAQ.map(({ q, a }) => (
+              <details key={q} className={styles.faqItem}>
+                <summary className={styles.faqQ}>{q}</summary>
+                <p className={styles.faqA}>{a}</p>
+              </details>
+            ))}
           </div>
         </section>
       </main>

@@ -1,28 +1,33 @@
-# WRAP. The Commit Almanac
+# WRAP. — GitHub Wrapped 2026
 
-> Your GitHub year, read as weather. A free web app by Hritik Raj (@rhrits), built in India.
+> Free GitHub Wrapped and developer year-in-review app at https://githubwrap.coderscookies.com. Enter any GitHub username to get your year in review. No sign-in, public data only. Built in India by Hritik Raj (@rhrits).
 
-WRAP. turns any public GitHub contribution calendar into a forecast for "Commit Isle": contributions are rain, streaks are heatwaves, the busiest day is the big storm, the best month is the rainy season, and zero-contribution days are clear skies.
+WRAP. ("The Commit Almanac") reads a public GitHub contribution calendar and tells the year as a weather forecast: contributions are rain, streaks are heatwaves, the busiest day is the big storm, the best month is the rainy season and zero-contribution days are clear skies.
 
-## What you get
-- Story: an animated, swipeable year-in-review told as a weather forecast (climate type, storm rating, longest heatwave, rainy season).
-- Studio: shareable cards in Story 9:16, Post 4:5, Square 1:1, Wide 16:9 and 1200x630 link-card sizes, with palettes, unlockable stickers and privacy toggles. Export PNG, or MP4 video with generated music.
-- Game: a 3D run through your own contribution calendar with a soundtrack generated from your year.
-- Share targets: Instagram Stories and posts, WhatsApp Status, Threads, X and LinkedIn.
-
-## Privacy
-- Public data only: the contribution calendar, public profile, public repos and their languages. No sign-in.
-- Cards, story, game, music and video are rendered on the user's device. Nothing is stored server-side.
+## Features
+- Story: an animated, swipeable GitHub year in review with total contributions, longest streak, current streak, busiest day, best month, favourite weekday, top languages, a climate-type persona and a power level. Available per year and for all time.
+- Heatmaps: the classic GitHub contribution graph (GitHub green by default, 10 other colour schemes) and a day-of-week heatmap by month.
+- Studio: 20 shareable cards in Story 9:16, Post 4:5, Square 1:1, Wide 16:9 and 1200x630 link-card sizes. Drag, resize and rotate elements, add 48 stickers and mascots, pick palettes, and choose what is printed (repo count and followers are off by default). Export PNG or MP4 video with generated music (7 styles), rendered in the browser.
+- Share targets: Instagram Stories and posts, WhatsApp Status and chat, Threads, X, LinkedIn and Telegram.
+- Git GTA: a 3D driving game through a city paved with your contribution graph. Collect each month's contributions against the clock; buildings are named after ~2,500 top open-source repositories and ~1,100 top developers and organisations, each linking to GitHub. Seasons change with the month.
+- Other platforms (optional): merge GitLab, LeetCode, Codeforces, AtCoder, CodeChef and HackerRank activity with GitHub into one heatmap, with per-platform totals, best day and longest streak, downloadable as an image.
+- AI year wrap: an 11-question quiz about which AI assistants you used in the year (Claude, ChatGPT, Gemini, Cursor, GitHub Copilot, Lovable, v0, Windsurf, Perplexity and more), what for and how often. Produces an 8-card story and one of 12 AI personas. Self-reported; no GitHub account needed.
 
 ## How to use
-Open the site and enter a GitHub username, or link directly with `/?u=username`.
+- Open https://githubwrap.coderscookies.com and type a GitHub username, or link directly with https://githubwrap.coderscookies.com/?u=USERNAME
+- First-time visitors get a guided path: watch the forecast, open the studio, then play Git GTA.
+
+## Privacy
+- Public data only: contribution calendar, public profile, public repositories and their languages. Private contributions appear only if the owner shows them on their profile.
+- Cards, story, video, music and game are rendered on the user's device. Nothing is stored server-side; preferences stay in the browser.
 
 ## Product
 - Name: WRAP. (The Commit Almanac)
-- Category: Developer tool / GitHub year in review
+- Category: Developer tool / GitHub Wrapped / year in review
 - Price: Free
-- Author: Hritik Raj (@rhrits)
+- Author: Hritik Raj (@rhrits), India
 - Source: https://github.com/rhrits/github-contribution-wrap
+- Not affiliated with GitHub.
 
 ## Contact
 - GitHub: https://github.com/rhrits

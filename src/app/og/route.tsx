@@ -74,7 +74,7 @@ export async function GET(request: Request) {
             <div style={{ fontSize: 54, fontWeight: 700, letterSpacing: -2, lineHeight: 1 }}>WRAP</div>
             <div style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: EMBER, marginLeft: 4, marginBottom: 5, boxShadow: "0 0 18px rgba(255,91,35,0.8)" }} />
           </div>
-          <div style={{ display: "flex", fontSize: 20, letterSpacing: 4, color: SOFT }}>THE COMMIT ALMANAC · FORECASTS FOR DEVELOPERS</div>
+          <div style={{ display: "flex", fontSize: 20, letterSpacing: 4, color: SOFT }}>GITHUB WRAPPED 2026 · GITHUBWRAP.CODERSCOOKIES.COM</div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -83,16 +83,16 @@ export async function GET(request: Request) {
               <div style={{ display: "flex", flexDirection: "column" }}>
                 <div style={{ display: "flex", fontSize: 22, letterSpacing: 4, color: SOFT }}>THE FORECAST FOR</div>
                 <div style={{ display: "flex", fontSize: handleSize, fontWeight: 700, letterSpacing: -2, lineHeight: 1.1, color: "#B23A0B" }}>@{login}</div>
-                <div style={{ display: "flex", fontSize: 44, fontWeight: 700, letterSpacing: -1, lineHeight: 1.12, marginTop: 6 }}>A GitHub year, read as weather.</div>
+                <div style={{ display: "flex", fontSize: 44, fontWeight: 700, letterSpacing: -1, lineHeight: 1.12, marginTop: 6 }}>GitHub Wrapped 2026, read as weather.</div>
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", fontSize: 68, fontWeight: 700, letterSpacing: -2.5, lineHeight: 1.04 }}>
-                <div style={{ display: "flex" }}>Your GitHub year,</div>
+                <div style={{ display: "flex" }}>Your GitHub Wrapped,</div>
                 <div style={{ display: "flex", color: "#B23A0B" }}>read as weather.</div>
               </div>
             )}
             <div style={{ display: "flex", fontSize: 24, lineHeight: 1.35, color: INK, marginTop: 18 }}>
-              A story, shareable cards, a video and a 3D game, made from a public contribution calendar.
+              Your year in review: heatmap, streaks, shareable cards, video and a 3D game. Free.
             </div>
           </div>
 
