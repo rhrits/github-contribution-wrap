@@ -24,6 +24,20 @@ export const EXTRA_STICKERS: { id: string; label: string }[] = [
   { id: "rubber-duck", label: "Rubber Duck Approved" },
   { id: "works-in-prod", label: "Works In Prod" },
   { id: "one-more-commit", label: "Just One More Commit" },
+  { id: "green-squares", label: "Green Squares Only" },
+  { id: "git-blame-me", label: "git blame: me" },
+  { id: "it-compiles", label: "It Compiles, Ship It" },
+  { id: "todo-later", label: "TODO: Fix Later" },
+  { id: "coffee-to-code", label: "Coffee In, Code Out" },
+  { id: "main-character", label: "Main Branch Energy" },
+  { id: "night-owl", label: "3 AM Commit Club" },
+  { id: "certified-yapper", label: "Certified Commit Yapper" },
+  { id: "bug-farmer", label: "Organic Bug Farmer" },
+  { id: "rebase-brave", label: "Rebased & Unafraid" },
+  { id: "hot-fix", label: "Hotfix Hero" },
+  { id: "rain-check", label: "Rain Check: Never" },
+  { id: "ctrl-z", label: "Ctrl+Z Is My Therapist" },
+  { id: "stack-overflow", label: "Powered By Stack Overflow" },
 ];
 
 const MASCOT_STICKERS: Record<string, { id: MascotId; pose: MascotPose; label: string }> = {
@@ -67,6 +81,20 @@ const EXTRA_STYLE: Record<string, Omit<StickerSpec, "label">> = {
   "rubber-duck": { shape: "circle", fill: 2, glyph: "duck" },
   "works-in-prod": { shape: "pill", fill: 1, glyph: "sparkle" },
   "one-more-commit": { shape: "ticket", fill: "ink" },
+  "green-squares": { shape: "square", fill: 3, glyph: "seedling" },
+  "git-blame-me": { shape: "pill", fill: "ink" },
+  "it-compiles": { shape: "burst", fill: 0, glyph: "sparkle" },
+  "todo-later": { shape: "tag", fill: 3, glyph: "hourglass" },
+  "coffee-to-code": { shape: "circle", fill: 1, glyph: "coffee" },
+  "main-character": { shape: "ticket", fill: 1, glyph: "star" },
+  "night-owl": { shape: "shield", fill: "ink", glyph: "snowflake" },
+  "certified-yapper": { shape: "scallop", fill: 0, glyph: "frog" },
+  "bug-farmer": { shape: "circle", fill: 3, glyph: "bug" },
+  "rebase-brave": { shape: "shield", fill: 2, glyph: "fork" },
+  "hot-fix": { shape: "burst", fill: 1, glyph: "fire" },
+  "rain-check": { shape: "ticket", fill: 2, glyph: "raindrop" },
+  "ctrl-z": { shape: "pill", fill: 3, glyph: "lotus" },
+  "stack-overflow": { shape: "tag", fill: 0, glyph: "scroll" },
 };
 
 export const ALL_STICKER_IDS: string[] = [
@@ -387,7 +415,7 @@ function fontReady(family: string) {
 
 function renderSticker(id: string, size: number, palette: Palette, fonts: CanvasFonts): Bitmap {
   const px = Math.max(16, Math.round(size));
-  const key = `${id}|${px}|${palette.id}|${fonts.sticker}|${fontReady(fonts.sticker) ? 1 : 0}`;
+  const key = `${id}|${px}|${palette.id}|${palette.heatId ?? ""}|${fonts.sticker}|${fontReady(fonts.sticker) ? 1 : 0}`;
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key);

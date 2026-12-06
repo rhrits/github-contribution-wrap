@@ -565,3 +565,49 @@
   }
 }
 
+
+.cell {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cellIn 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  transition: transform 120ms ease;
+}
+
+.cell:hover {
+  transform: scale(1.5);
+}
+
+@keyframes cellIn {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+.downloads {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1.5px dashed var(--line-strong);
+  background: color-mix(in srgb, var(--paper) 60%, transparent);
+}
+
+.downloads > :first-child {
+  color: var(--ink-soft);
+}
+
+.downloadRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell {
+    animation: none;
+    transition: none;
+  }
+}

@@ -7,7 +7,7 @@
  * The canvas passed to renderCard / renderStoryFrame must be frame.w × frame.h pixels.
  */
 export * from "./types";
-export { PALETTES, DEFAULT_PALETTE, paletteById, type Palette } from "./palettes";
+export { PALETTES, DEFAULT_PALETTE, paletteById, HEAT_SCHEMES, HEAT_FROM_PALETTE, DEFAULT_HEAT_ID, heatRamp, withHeat, type Palette, type HeatScheme } from "./palettes";
 export { MOTION, clamp, lerp, span, bezier, easeOutExpo, easeInOut, easeOutBack, spring } from "./ease";
 export { hash, hash2, hashString, mulberry32, noise1 } from "./rng";
 export { CARDS, STORIES, EXTRA_CARD_IDS } from "./cards";

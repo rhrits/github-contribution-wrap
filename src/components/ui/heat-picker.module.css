@@ -1,0 +1,45 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  gap: 2px;
+  padding: 5px;
+  min-height: 34px;
+  align-items: center;
+  border-radius: 9px;
+  border: 2px solid transparent;
+  background: color-mix(in srgb, var(--paper, #f3ecdd) 70%, transparent);
+  box-shadow: 0 0 0 1px var(--line, rgb(31 26 46 / 0.2));
+  touch-action: manipulation;
+  transition: transform 160ms ease;
+}
+
+.chip:hover {
+  transform: translateY(-2px);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--ink, #1f1a2e);
+  box-shadow: 2px 2px 0 var(--ink, #1f1a2e);
+}
+
+.chip i {
+  display: block;
+  width: 11px;
+  height: 18px;
+  border-radius: 3px;
+}
+
+.compact .chip i {
+  width: 8px;
+  height: 14px;
+}
+
+.compact .chip {
+  min-height: 28px;
+  padding: 4px;
+}

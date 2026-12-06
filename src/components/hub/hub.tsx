@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowRight, Clapperboard, Gamepad2, RotateCcw, WandSparkles } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Mascot, type MascotId, type MascotPose } from "@/components/brand/mascot";
 import { Wordmark } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
@@ -9,11 +10,32 @@ import { Hint } from "@/components/ui/hint";
 import { Segmented } from "@/components/ui/segmented";
 import { StickerTag } from "@/components/ui/sticker-tag";
 import { Swatch } from "@/components/ui/swatch";
+import { HeatPicker, heatName } from "@/components/ui/heat-picker";
 import { PALETTES, type Palette } from "@/engine/palettes";
 import { avatarProxyUrl } from "@/lib/github/avatar";
 import { compactNumber, formatDay } from "@/lib/wrap/stats";
 import type { AllTimeStats, WrapData, YearStats } from "@/lib/wrap/types";
 import styles from "./hub.module.css";
+
+const HubDownloads = dynamic(() => import("./hub-downloads").then((m) => m.HubDownloads), { ssr: false });
+
+/** Eases a number up from zero whenever the target changes. */
+function useCountUp(target: number, ms = 900) {
+  const [value, setValue] = useState(target);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / ms);
+      setValue(Math.round(target * (1 - (1 - p) ** 4)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return value;
+}
 
 type HubMode = "story" | "game" | "studio";
 
@@ -113,13 +135,15 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
   const joined = user.createdAt ? new Date(user.createdAt).getUTCFullYear() : null;
   const pose: MascotPose = summary.total === 0 ? "sleepy" : summary.total > 500 ? "cheer" : "happy";
 
+  const shownTotal = useCountUp(summary.total);
+
   const yearOptions = [
     ...data.years.map((year, index) => ({ value: index as number | "all", label: String(year.year) })),
     { value: "all" as number | "all", label: "All time" },
   ];
 
   return (
-    <div className={styles.hub} data-palette={palette.id}>
+    <div className={styles.hub}>
       <header className={["page-width", styles.bar].join(" ")}>
         <Wordmark size={26} />
         <Button variant="ghost" size="sm" icon={<RotateCcw size={16} aria-hidden="true" />} onClick={onReset}>
@@ -183,6 +207,13 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
             </div>
           </div>
 
+          <div className={styles.control}>
+            <span className="t-label">
+              Heatmap colour · <span className={styles.paletteName}>{heatName(palette)}</span>
+            </span>
+            <HeatPicker palette={palette} />
+          </div>
+
           <div className={styles.stickers}>
             {stats?.stickers.slice(0, 3).map((sticker, index) => (
               <StickerTag key={sticker.id} tone={(["pink", "sun", "blue"] as const)[index]} rotate={[-5, 3, -2][index]} size="sm">
@@ -208,7 +239,7 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
                 </span>
               </div>
               <p className={styles.totalRow}>
-                <span className={["t-numeral", styles.total].join(" ")}>{compactNumber(summary.total)}</span>
+                <span className={["t-numeral", styles.total].join(" ")}>{compactNumber(shownTotal)}</span>
                 <span className={styles.totalLabel}>{summary.totalLabel}</span>
               </p>
               <div className={styles.persona}>
@@ -219,9 +250,11 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
                   <p className={["t-hand", styles.personaLine].join(" ")}>{summary.persona.line}</p>
                 </div>
               </div>
-              {stats ? <YearStrip stats={stats} /> : <YearsBars all={data.allTime} />}
+              {stats ? <YearStrip key={stats.year} stats={stats} /> : <YearsBars all={data.allTime} />}
             </div>
           </div>
+
+          <HubDownloads data={data} yearIndex={yearIndex} palette={palette} />
 
           <dl className={styles.facts}>
             {summary.facts.map((fact) => (
@@ -329,8 +362,11 @@ function YearStrip({ stats }: { stats: YearStats }) {
                 width={CELL}
                 height={CELL}
                 rx={2.5}
-                style={{ fill: `var(--heat-${Math.max(0, Math.min(4, day.level))})` } as CSSProperties}
-              />
+                className={styles.cell}
+                style={{ fill: `var(--heat-${Math.max(0, Math.min(4, day.level))})`, animationDelay: `${x * 9 + y * 12}ms` } as CSSProperties}
+              >
+                <title>{`${day.count} ${day.count === 1 ? "contribution" : "contributions"} on ${formatDay(day.date, { month: "short", day: "numeric", year: "numeric" })}`}</title>
+              </rect>
             ) : null,
           ),
         )}

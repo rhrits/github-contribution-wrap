@@ -1,9 +1,11 @@
 "use client";
 
-import { Download, Pause, PenLine, Play, RotateCcw, Volume2, VolumeX, WandSparkles, X } from "lucide-react";
+import { Download, Palette as PaletteIcon, Pause, PenLine, Play, RotateCcw, Volume2, VolumeX, WandSparkles, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { HeatPicker } from "@/components/ui/heat-picker";
+import { PalettePicker } from "@/components/studio/style-panel";
 import { usePrintConfirm } from "@/components/studio/print-confirm";
 import { backingSize, buildFrame, fitAspect, prefersReducedMotion, scopeOf } from "@/components/studio/frame";
 import { runExport } from "@/components/studio/exporters";
@@ -22,6 +24,7 @@ type StoryPlayerProps = {
   data: WrapData;
   yearIndex: number | "all";
   palette: Palette;
+  onPaletteChange: (id: string) => void;
   runResult: RunResult | null;
   onExit: () => void;
   onOpenStudio: (cardId?: string) => void;
@@ -47,7 +50,7 @@ function useMuted() {
   );
 }
 
-export function StoryPlayer({ data, yearIndex, palette, runResult, onExit, onOpenStudio }: StoryPlayerProps) {
+export function StoryPlayer({ data, yearIndex, palette, onPaletteChange, runResult, onExit, onOpenStudio }: StoryPlayerProps) {
   const login = data.payload.user.login;
   const { state } = useStudioState(login);
   const { ready, avatar } = useEngineAssets(data.payload.user.avatarUrl);
@@ -72,6 +75,7 @@ export function StoryPlayer({ data, yearIndex, palette, runResult, onExit, onOpe
   const [index, setIndex] = useState(0);
   const [view, setView] = useState({ w: 0, h: 0 });
   const [saving, setSaving] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
 
   const css = useMemo(() => {
     if (!view.w) return { w: 0, h: 0 };
@@ -476,6 +480,9 @@ export function StoryPlayer({ data, yearIndex, palette, runResult, onExit, onOpe
                     {paused ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}
                   </button>
                 ) : null}
+                <button type="button" className={styles.round} onClick={() => setStyleOpen((open) => !open)} aria-label="Change colours" aria-expanded={styleOpen}>
+                  <PaletteIcon size={18} aria-hidden="true" />
+                </button>
                 <button type="button" className={styles.round} onClick={toggleMute} aria-label={muted ? "Turn sound on" : "Mute"} aria-pressed={muted}>
                   {muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
                 </button>
@@ -485,6 +492,15 @@ export function StoryPlayer({ data, yearIndex, palette, runResult, onExit, onOpe
               </div>
             </div>
           </div>
+
+          {styleOpen ? (
+            <div className={styles.stylePop} role="dialog" aria-label="Colours">
+              <p className={styles.styleLabel}>Ink set · {palette.name}</p>
+              <PalettePicker palette={palette} onPalette={onPaletteChange} size={28} />
+              <p className={styles.styleLabel}>Heatmap colour</p>
+              <HeatPicker palette={palette} compact />
+            </div>
+          ) : null}
 
           {phase === "playing" && currentCardId ? (
             <div className={styles.bottom}>

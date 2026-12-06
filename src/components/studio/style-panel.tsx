@@ -2,6 +2,7 @@
 
 import { Segmented } from "@/components/ui/segmented";
 import { Swatch } from "@/components/ui/swatch";
+import { HeatPicker, heatName } from "@/components/ui/heat-picker";
 import { FORMATS, PALETTES, type FormatId, type ShowFlags } from "@/engine";
 import type { Palette } from "@/engine/palettes";
 import type { WrapData } from "@/lib/wrap/types";
@@ -66,6 +67,11 @@ export function StylePanel({ data, show, onShow, palette, onPalette, formatId, o
         <h3 className={styles.heading}>Palette</h3>
         <PalettePicker palette={palette} onPalette={onPalette} />
         <p className={styles.note}>{palette.name}</p>
+      </section>
+      <section className={styles.section}>
+        <h3 className={styles.heading}>Heatmap colour</h3>
+        <HeatPicker palette={palette} />
+        <p className={styles.note}>{heatName(palette)} · used by every contribution chart</p>
       </section>
       <section className={styles.section}>
         <h3 className={styles.heading}>Format</h3>

@@ -6,7 +6,8 @@ import { Landing } from "@/components/landing/landing";
 import { ForecastLoader } from "@/components/landing/forecast-loader";
 import { Hub } from "@/components/hub/hub";
 import { Toaster } from "@/components/ui";
-import { DEFAULT_PALETTE, paletteById } from "@/engine/palettes";
+import { DEFAULT_PALETTE, paletteById, withHeat } from "@/engine/palettes";
+import { useHeatId } from "@/lib/studio/heat";
 import { isValidUsername, normalizeUsername } from "@/lib/github/username";
 import { buildWrapData } from "@/lib/wrap/stats";
 import type { WrapData, WrapPayload } from "@/lib/wrap/types";
@@ -33,7 +34,13 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
   const requestId = useRef(0);
   const booted = useRef(false);
 
-  const palette = useMemo(() => paletteById(paletteId), [paletteId]);
+  const heatId = useHeatId();
+  const palette = useMemo(() => withHeat(paletteById(paletteId), heatId), [paletteId, heatId]);
+  // The UI reads heat colours from CSS tokens; mirror the chosen scheme onto them.
+  const heatVars = useMemo(
+    () => Object.fromEntries(palette.heat.map((color, level) => [`--heat-${level}`, color])) as React.CSSProperties,
+    [palette],
+  );
 
   const load = useCallback(async (raw: string) => {
     const login = normalizeUsername(raw);
@@ -107,6 +114,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
         data={data}
         yearIndex={yearIndex}
         palette={palette}
+        onPaletteChange={changePalette}
         runResult={runResult}
         onExit={() => setMode("hub")}
         onOpenStudio={openStudio}
@@ -152,7 +160,7 @@ export function WrapApp({ initialUsername = "" }: { initialUsername?: string }) 
   }
 
   return (
-    <div data-palette={palette.id} className="wrap-root">
+    <div data-palette={palette.id} className="wrap-root" style={heatVars}>
       {screen}
       <Toaster />
     </div>
