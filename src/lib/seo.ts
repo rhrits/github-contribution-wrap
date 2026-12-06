@@ -96,7 +96,7 @@ export const FAQ: { q: string; a: string }[] = [
 ];
 
 export const OG_SIZE = { width: 1200, height: 630 } as const;
-export const OG_ALT = "WRAP. The Commit Almanac: your GitHub year, read as weather, beside a green contribution calendar";
+export const OG_ALT = "WRAP. GitHub Wrapped 2026: your GitHub year read as weather, with a green contribution calendar and Git GTA, a 3D city of 100,000 repos where commits pay coins";
 
 /** Path of the generated share card; with a login it names that GitHub user. */
 export function ogImagePath(login?: string) {
