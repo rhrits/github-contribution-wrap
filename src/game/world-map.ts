@@ -59,6 +59,104 @@ export type Rect = { x0: number; z0: number; x1: number; z1: number };
 
 export type Bridge = Rect & { alongX: boolean };
 
+/** A strip of tarmac off an island's shore, with a runway and a parked plane. */
+export type Airfield = {
+  index: number;
+  island: number;
+  /** The walkable strip. It reaches a few metres into the island so cars can drive across the join. */
+  rect: Rect;
+  /** The strip's corner on the shore, the unit vector along the runway, and the one pointing out to sea. */
+  ox: number;
+  oz: number;
+  ux: number;
+  uz: number;
+  vx: number;
+  vz: number;
+  length: number;
+  depth: number;
+  /** Where the plane is parked: on the runway threshold, facing down the strip. */
+  x: number;
+  z: number;
+  heading: number;
+};
+
+/** Distance of the runway's centre line from the shore, and its width. */
+export const RUNWAY_OFFSET = 30;
+export const RUNWAY_WIDTH = 16;
+/** Metres of concrete beyond the strip that carry the hangar; not walkable. */
+export const HANGAR_PAD = 15;
+const AIR_LENGTH = 174;
+const AIR_DEPTH = 46;
+const AIR_OVERLAP = 4;
+
+function gap(a: Rect, b: Rect) {
+  return Math.hypot(Math.max(a.x0 - b.x1, 0, b.x0 - a.x1), Math.max(a.z0 - b.z1, 0, b.z0 - a.z1));
+}
+
+/**
+ * One airfield per island, on the shore with the most open water in front of it. A strip never touches a
+ * bridge, another island or another strip; an island with no free shore goes without.
+ */
+function placeAirfields(islands: Island[], bridges: Bridge[]): Airfield[] {
+  const out: Airfield[] = [];
+  for (const island of islands) {
+    const r = islandRect(island);
+    let best: Airfield | null = null;
+    let bestScore = -Infinity;
+    // Shores in a fixed order: south, north, east, west.
+    for (let side = 0; side < 4; side += 1) {
+      const alongX = side < 2;
+      const seaward = side === 0 || side === 2 ? 1 : -1;
+      const edge = alongX ? r.x1 - r.x0 : r.z1 - r.z0;
+      const shore = side === 0 ? r.z1 : side === 1 ? r.z0 : side === 2 ? r.x1 : r.x0;
+      const b0 = seaward > 0 ? shore : shore - AIR_DEPTH - HANGAR_PAD;
+      const b1 = seaward > 0 ? shore + AIR_DEPTH + HANGAR_PAD : shore;
+      // The strip may hang past a corner of a small island, as long as a block of it stays attached.
+      for (let t = PITCH - AIR_LENGTH; t <= edge - PITCH; t += PITCH / 2) {
+        const a0 = (alongX ? r.x0 : r.z0) + t;
+        const built: Rect = alongX ? { x0: a0, x1: a0 + AIR_LENGTH, z0: b0, z1: b1 } : { x0: b0, x1: b1, z0: a0, z1: a0 + AIR_LENGTH };
+        if (bridges.some((bridge) => gap(built, bridge) < 12) || out.some((field) => gap(built, field.rect) < 60)) continue;
+        let clear = 500;
+        for (const other of islands) if (other !== island) clear = Math.min(clear, gap(built, islandRect(other)));
+        if (clear < 60) continue;
+        const overhang = Math.max(0, -t) + Math.max(0, t + AIR_LENGTH - edge);
+        const score = clear - overhang * 3 - Math.abs(t + AIR_LENGTH / 2 - edge / 2) * 0.02;
+        if (score <= bestScore) continue;
+        bestScore = score;
+        const ox = alongX ? a0 : shore;
+        const oz = alongX ? shore : a0;
+        const ux = alongX ? 1 : 0;
+        const uz = alongX ? 0 : 1;
+        const vx = alongX ? 0 : seaward;
+        const vz = alongX ? seaward : 0;
+        const c0 = seaward > 0 ? shore - AIR_OVERLAP : shore - AIR_DEPTH;
+        const c1 = seaward > 0 ? shore + AIR_DEPTH : shore + AIR_OVERLAP;
+        best = {
+          index: 0,
+          island: island.index,
+          rect: alongX ? { x0: a0, x1: a0 + AIR_LENGTH, z0: c0, z1: c1 } : { x0: c0, x1: c1, z0: a0, z1: a0 + AIR_LENGTH },
+          ox,
+          oz,
+          ux,
+          uz,
+          vx,
+          vz,
+          length: AIR_LENGTH,
+          depth: AIR_DEPTH,
+          x: ox + ux * 16 + vx * RUNWAY_OFFSET,
+          z: oz + uz * 16 + vz * RUNWAY_OFFSET,
+          heading: Math.atan2(ux, uz),
+        };
+      }
+    }
+    if (best) {
+      best.index = out.length;
+      out.push(best);
+    }
+  }
+  return out;
+}
+
 export function isPark(bx: number, bz: number) {
   const x = bx & 3;
   const z = bz & 3;
@@ -100,6 +198,8 @@ export class WorldMap {
   readonly islands: Island[] = [];
   readonly regions: Region[] = [];
   readonly bridges: Bridge[] = [];
+  /** At most one per island; `Airfield.index` is the position in this list. */
+  readonly airfields: Airfield[];
   /** Everything that can be driven or walked on, in metres. */
   readonly land: Rect[] = [];
   /** Bounding box of the world in metres. */
@@ -215,6 +315,8 @@ export class WorldMap {
 
     for (const island of this.islands) this.land.push(islandRect(island));
     for (const bridge of this.bridges) this.land.push(bridge);
+    this.airfields = placeAirfields(this.islands, this.bridges);
+    for (const field of this.airfields) this.land.push(field.rect);
     const pad = 400;
     this.bounds = {
       x0: Math.min(...this.land.map((r) => r.x0)) - pad,

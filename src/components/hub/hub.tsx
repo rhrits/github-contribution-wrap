@@ -3,6 +3,7 @@
 import { ArrowRight, Check, Clapperboard, Gamepad2, RotateCcw, Sparkles, WandSparkles } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { AccountPanel, type AuthUi } from "@/components/auth/account";
 import { Mascot, type MascotId, type MascotPose } from "@/components/brand/mascot";
 import { Credit } from "@/components/brand/credit";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -54,6 +55,8 @@ type HubProps = {
   onPick: (mode: HubMode) => void;
   guide: Guide;
   onReset: () => void;
+  /** Optional GitHub sign-in; absent when the site has none configured. */
+  auth?: AuthUi;
 };
 
 const MASCOTS: MascotId[] = ["pip", "ember", "sprout", "mote"];
@@ -133,7 +136,7 @@ function allTimeSummary(all: AllTimeStats, years: YearStats[]): Summary {
 }
 
 /** The almanac page for a loaded profile: identity, season picker, forecast summary and the modes. */
-export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, onPick, guide, onReset }: HubProps) {
+export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, onPick, guide, onReset, auth }: HubProps) {
   const { user } = data.payload;
   const isAll = yearIndex === "all";
   const stats = isAll ? null : data.years[yearIndex] ?? data.years[0] ?? null;
@@ -226,6 +229,13 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
               </span>
               <HeatPicker palette={palette} />
             </div>
+
+            {auth ? (
+              <div className={styles.control}>
+                <span className="t-label">Private activity · optional</span>
+                <AccountPanel auth={auth} wrapLogin={user.login} privateActivity={data.payload.privateActivity} year={stats?.year} />
+              </div>
+            ) : null}
 
             <div className={styles.stickers}>
               {stats?.stickers.slice(0, 3).map((sticker, index) => (
@@ -328,7 +338,11 @@ export function Hub({ data, yearIndex, onYearChange, palette, onPaletteChange, o
       </div>
 
       <footer className={["page-width", styles.foot].join(" ")}>
-        <Hint>Read from the public calendar on {formatDay(data.payload.fetchedAt.slice(0, 10), { month: "long", day: "numeric", year: "numeric" })}.</Hint>
+        <Hint>
+          {data.payload.privateActivity ? "Read with your private counts on " : "Read from the public calendar on "}
+          {formatDay(data.payload.fetchedAt.slice(0, 10), { month: "long", day: "numeric", year: "numeric" })}.
+          {data.payload.privateActivity ? " Private counts are never cached or stored." : ""}
+        </Hint>
         <div className={styles.footLinks}>
           {guide.state.hidden ? (
             <button type="button" className={styles.footLink} onClick={guide.show}>

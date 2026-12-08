@@ -76,6 +76,8 @@ export const SEASON_LABEL: Record<Season, string> = {
 
 /** Height of one storey, and the width of one window bay. */
 export const FLOOR = 3.4;
+/** The window textures are this many panes across and up. */
+export const WINDOW_CELLS = 8;
 /** UV of a spot in the window texture that is plain wall (and unlit at night). */
 const BLANK_U = 0.012;
 const BLANK_V = 0.012;
@@ -87,21 +89,48 @@ export class MeshBuilder {
   uvs: number[] = [];
   colors: number[] = [];
   indices: number[] = [];
+  /** Two floats per vertex for the city material: glow, then -1 plain / 0 windows / 1 glass. */
+  fx: number[] = [];
+  /**
+   * Glow of every quad added from now on: 0 none, up to 1 lit by night only (street lamps), 1 to 2 always
+   * lit (neon, signals), -1 cobbled paving.
+   */
+  glow = 0;
+  /** Windowed walls added from now on use the curtain-wall glass texture. */
+  glass = false;
 
   get empty() {
     return this.indices.length === 0;
   }
 
-  private quad(p: number[], nx: number, ny: number, nz: number, uv: [number, number, number, number] | null, tint: Color) {
+  /** Four corners (x, y, z each), anticlockwise seen from the side the normal points to. */
+  quad(p: number[], nx: number, ny: number, nz: number, uv: [number, number, number, number] | null, tint: Color) {
     const base = this.positions.length / 3;
+    const kind = uv ? (this.glass ? 1 : 0) : -1;
     for (let i = 0; i < 12; i += 1) this.positions.push(p[i]);
     for (let i = 0; i < 4; i += 1) {
       this.normals.push(nx, ny, nz);
       this.colors.push(tint.r, tint.g, tint.b);
+      this.fx.push(this.glow, kind);
     }
     if (uv) this.uvs.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
     else this.uvs.push(BLANK_U, BLANK_V, BLANK_U, BLANK_V, BLANK_U, BLANK_V, BLANK_U, BLANK_V);
     this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  /** A quad (or a triangle, with the last corner repeated) at any angle; the normal follows the winding. */
+  slab(p: number[], tint: Color) {
+    const ux = p[3] - p[0];
+    const uy = p[4] - p[1];
+    const uz = p[5] - p[2];
+    const vx = p[6] - p[0];
+    const vy = p[7] - p[1];
+    const vz = p[8] - p[2];
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    this.quad(p, nx / length, ny / length, nz / length, null, tint);
   }
 
   /** A wall-like quad centred at (cx, cy, cz) facing the horizontal normal (nx, nz). */
@@ -120,6 +149,7 @@ export class MeshBuilder {
     for (let i = 0; i < 4; i += 1) {
       this.normals.push(0, 1, 0);
       this.colors.push(tint.r, tint.g, tint.b);
+      this.fx.push(this.glow, uv ? 0 : -1);
     }
     if (uv) this.uvs.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
     else this.uvs.push(BLANK_U, BLANK_V, BLANK_U, BLANK_V, BLANK_U, BLANK_V, BLANK_U, BLANK_V);
@@ -134,9 +164,9 @@ export class MeshBuilder {
       if (windows < 0) return null;
       const bays = Math.max(1, Math.round(width / FLOOR));
       const floors = Math.max(1, Math.round(h / FLOOR));
-      const u0 = ((Math.floor(windows * 4) + face) % 4) * 0.25;
-      const v0 = (Math.floor(windows * 16) % 4) * 0.25;
-      return [u0, v0, u0 + bays * 0.25, v0 + floors * 0.25];
+      const u0 = ((Math.floor(windows * WINDOW_CELLS) + face * 3) % WINDOW_CELLS) / WINDOW_CELLS;
+      const v0 = (Math.floor(windows * WINDOW_CELLS * WINDOW_CELLS) % WINDOW_CELLS) / WINDOW_CELLS;
+      return [u0, v0, u0 + bays / WINDOW_CELLS, v0 + floors / WINDOW_CELLS];
     };
     this.wall(x, cy, z + hd, 0, 1, hw * 2, h, uv(hw * 2, 0), side);
     this.wall(x, cy, z - hd, 0, -1, hw * 2, h, uv(hw * 2, 1), side);
@@ -163,12 +193,14 @@ export class MeshBuilder {
     }
   }
 
-  build(withColors: boolean) {
+  /** `withFx` adds the `aFx` attribute the city material reads. */
+  build(withColors: boolean, withFx = false) {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute("normal", new Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute("uv", new Float32BufferAttribute(this.uvs, 2));
     if (withColors) geometry.setAttribute("color", new Float32BufferAttribute(this.colors, 3));
+    if (withFx) geometry.setAttribute("aFx", new Float32BufferAttribute(this.fx, 2));
     geometry.setIndex(this.indices);
     return geometry;
   }

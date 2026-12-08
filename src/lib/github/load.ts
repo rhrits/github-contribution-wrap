@@ -92,7 +92,7 @@ function finishPayload(
   };
 }
 
-function yearFromDays(year: number, days: ContributionDay[], reported: number | null): ContributionYear {
+export function yearFromDays(year: number, days: ContributionDay[], reported: number | null): ContributionYear {
   const complete = completeYear(year, days);
   const summed = complete.reduce((sum, day) => sum + day.count, 0);
   return { year, days: complete, total: reported !== null && reported >= summed ? reported : summed };
@@ -150,7 +150,7 @@ export function yearsQuery(years: number[]): string {
   return `query WrapYears($login: String!) { user(login: $login) { ${fields} } }`;
 }
 
-const LEVELS: Record<string, number> = {
+export const LEVELS: Record<string, number> = {
   NONE: 0,
   FIRST_QUARTILE: 1,
   SECOND_QUARTILE: 2,

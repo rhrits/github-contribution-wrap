@@ -190,6 +190,9 @@ export function createCombat(shared: Shared): {
   const boltMesh = new InstancedMesh(boltGeometry, glowMaterial, boltCount);
   boltMesh.frustumCulled = false;
   boltMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  // Sparks share this material and are tinted per instance. Without colours of its own (all white) here, the
+  // two meshes would want different shader programs and the renderer would switch between them every frame.
+  boltMesh.setColorAt(0, white);
   const bolts: Bolt[] = [];
   for (let i = 0; i < boltCount; i += 1) bolts.push({ live: false, x: 0, z: 0, dx: 0, dz: 1, heading: 0, gone: 0, damage: 0 });
   let nextBolt = 0;

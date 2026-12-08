@@ -1,0 +1,222 @@
+/* ---- world map: view toggle, real-world map, footer ---- */
+
+section.withFoot {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.views {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(23, 19, 31, 0.72);
+  border: 1px solid rgba(243, 236, 221, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.view {
+  appearance: none;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #f3ecdd;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.view[aria-pressed="true"] {
+  background: var(--g-paper);
+  color: var(--g-paper-ink);
+}
+
+.view:focus-visible,
+.credit a:focus-visible {
+  outline: 3px solid var(--g-accent-4);
+  outline-offset: 2px;
+}
+
+/* The few rules MapLibre needs from its own stylesheet, scoped to this map so no global CSS is shipped. */
+
+.map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+.map :global(.maplibregl-canvas-container) {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.map :global(.maplibregl-canvas-container):active {
+  cursor: grabbing;
+}
+
+.map :global(.maplibregl-canvas-container) canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  touch-action: none;
+}
+
+.map canvas:focus-visible {
+  outline: 3px solid var(--g-accent-4);
+  outline-offset: -3px;
+}
+
+.map :global(.maplibregl-marker) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  transition: opacity 0.2s;
+}
+
+.map :global(.maplibregl-canary) {
+  visibility: hidden;
+}
+
+.map :global(.maplibregl-control-container) {
+  display: none;
+}
+
+.here {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--g-accent);
+  color: var(--g-on-accent);
+  box-shadow: 2px 2px 0 #1f1a2e;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.here::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+  background: #1f1a2e;
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 60px 16px 16px;
+  text-align: center;
+  background: rgba(23, 19, 31, 0.55);
+  color: #fff7e6;
+  font-family: var(--font-hand), cursive;
+  font-size: 18px;
+  pointer-events: none;
+}
+
+.credit {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 2;
+  max-width: calc(100% - 60px);
+  margin: 0;
+  padding: 2px 8px;
+  border-top-right-radius: 8px;
+  background: rgba(255, 247, 230, 0.86);
+  color: #1f1a2e;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.foot {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+.top {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.city {
+  display: block;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .view {
+    padding: 0 11px;
+    font-size: 10px;
+  }
+}
+
+/* ---- airfields: travel actions in the pick card ---- */
+
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.fieldBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Narrow phones: the airfield button reads "Airfield", and the top-three list makes way for the district list. */
+@media (max-width: 480px) {
+  .fieldLong {
+    display: none;
+  }
+}
+
+@media (max-width: 719px) and (max-height: 760px) {
+  .top {
+    display: none;
+  }
+}

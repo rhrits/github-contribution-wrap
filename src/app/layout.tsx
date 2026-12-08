@@ -17,6 +17,8 @@ import {
   ogImagePath,
 } from "@/lib/seo";
 
+const CF_BEACON = JSON.stringify({ token: "7e8695dcc74a4a0fbb3157740afedbcc" });
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -101,6 +103,10 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <body>
         {children}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()) }} />
+        {/* Cloudflare Web Analytics: cookieless page counts, production only. */}
+        {process.env.NODE_ENV === "production" ? (
+          <script type="module" defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={CF_BEACON} />
+        ) : null}
       </body>
     </html>
   );

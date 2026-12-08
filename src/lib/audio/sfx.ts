@@ -4,7 +4,7 @@ import { mtof } from "./synth";
 /** Key the effects are pitched to: the playing score's tonic and pentatonic. */
 export type Tuning = { rootPc: number; pentatonic: number[] };
 
-export type SfxKind = "pickup" | "combo" | "miss" | "gate" | "boost" | "fanfare" | "tap" | "zap" | "splat" | "coin" | "thunder" | "ouch";
+export type SfxKind = "pickup" | "combo" | "miss" | "gate" | "boost" | "fanfare" | "tap" | "zap" | "splat" | "coin" | "thunder" | "ouch" | "punch" | "bell" | "splash" | "prop" | "wind" | "chute";
 
 /** Pentatonic ladder from around C5 upward. */
 function degree(tuning: Tuning, i: number) {
@@ -142,9 +142,44 @@ export function playSfx(ctx: BaseAudioContext, out: AudioNode, tuning: Tuning, k
       tone(ctx, out, degree(tuning, 0) - 43, t + 0.04, { type: "sine", vel: 0.38, dur: 1.1, bend: -6 });
       break;
     }
+    case "prop": {
+      // A second of engine drone; the engine overlaps these while the plane is running.
+      tone(ctx, out, degree(tuning, 0) - 36, t, { type: "sawtooth", vel: 0.035, dur: 1.1, attack: 0.25 });
+      tone(ctx, out, degree(tuning, 0) - 29, t, { type: "square", vel: 0.014, dur: 1.1, attack: 0.25 });
+      break;
+    }
+    case "wind": {
+      whoosh(ctx, out, t, 1.6, 320, 1900, 0.16);
+      break;
+    }
+    case "chute": {
+      whoosh(ctx, out, t, 0.28, 2400, 260, 0.26);
+      tone(ctx, out, degree(tuning, 0) - 24, t + 0.02, { type: "sine", vel: 0.26, dur: 0.16, bend: -9 });
+      break;
+    }
     case "ouch": {
       tone(ctx, out, degree(tuning, 0) - 15, t, { type: "square", vel: 0.11, dur: 0.12, bend: -9 });
       whoosh(ctx, out, t, 0.1, 900, 240, 0.12);
+      break;
+    }
+    case "punch": {
+      // arg 1 is a heavy punch: lower and longer.
+      const heavy = arg >= 1;
+      whoosh(ctx, out, t, heavy ? 0.13 : 0.08, heavy ? 1400 : 2200, 180, heavy ? 0.3 : 0.2);
+      tone(ctx, out, degree(tuning, 0) - (heavy ? 36 : 29), t, { type: "sine", vel: heavy ? 0.42 : 0.28, dur: heavy ? 0.16 : 0.09, bend: -10 });
+      break;
+    }
+    case "bell": {
+      [0, 0.34].forEach((at) => {
+        tone(ctx, out, deg(2) + 12, t + at, { type: "sine", fm: 3.5, vel: 0.2, dur: 0.9 });
+        tone(ctx, out, deg(2) + 24, t + at, { type: "sine", vel: 0.07, dur: 0.6 });
+      });
+      break;
+    }
+    case "splash": {
+      whoosh(ctx, out, t, 0.28, 3200, 500, 0.22);
+      tone(ctx, out, deg(3), t + 0.02, { type: "sine", vel: 0.12, dur: 0.12, bend: 9 });
+      tone(ctx, out, deg(5), t + 0.11, { type: "sine", vel: 0.08, dur: 0.1, bend: 7 });
       break;
     }
   }

@@ -1,18 +1,24 @@
-import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { AdditiveBlending, Box3, BoxGeometry, Color, CylinderGeometry, DoubleSide, Fog, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { hash2, hashString } from "@/engine/rng";
 import { formatDay } from "@/lib/wrap/stats";
-import { streetEvent, type BuffId, type Item, type SaveStore, type StreetEvent } from "./economy";
+import { BOX_TIERS, createBout, stepBout, tellOf, type Bout, type BoxIntent, type BoxMove, type Fighter } from "./boxing";
+import { comeback, smallTalk, taunt } from "./dialogue";
+import { streetEvent, type BuffId, type ChallengeKind, type Item, type LevelInfo, type SaveStore, type StreetEvent } from "./economy";
 import { InputController, type InputAction } from "./input";
 import { LOOPS, PITCH, ROAD, routeAt, type Route } from "./layout";
 import { carSpec, type CarSpec, type Loadout } from "./loadout";
-import { AdaptiveResolution, maxPixelRatio } from "./quality";
-import { DAY_TIMES, WEATHER_MODES, type BuildingInfo, type DayTime, type EngineOptions, type GamePhase, type Grade, type HudState, type MonthState, type QualityTier, type RunResult, type Talk, type WeatherMode } from "./types";
+import { AdaptiveRange, AdaptiveResolution, maxPixelRatio, peakPixelRatio } from "./quality";
+import { getSettings } from "./settings";
+import { DAY_TIMES, WEATHER_MODES, type AirState, type BoxingHud, type BuildingInfo, type DayTime, type EngineOptions, type GamePhase, type Grade, type HudState, type MonthState, type QualityTier, type RunResult, type StallInfo, type Talk, type WeatherMode } from "./types";
 import type { WorldData } from "./world-data";
 import type { Region, WorldMap } from "./world-map";
+import { createRings, poseBoxer, rivalLook, type Ring } from "./world/boxing";
+import { createAircraft, type Aircraft } from "./world/aircraft";
 import { createCharacter, type CharacterModel, type Pose } from "./world/character";
 import { createChunks, type Building, type Chunks } from "./world/chunks";
 import { createCombat } from "./world/combat";
 import { Bin, SEASON_OF_MONTH, color, type Shared } from "./world/common";
+import { createFountains, type Fountain } from "./world/fountain";
 import { createGround } from "./world/ground";
 import { createPedestrians, createTraffic, createTrees, foliageColor, pineColor, type TrafficBounds } from "./world/life";
 import { createPickups, type Barrier, type Stack } from "./world/pickups";
@@ -36,44 +42,45 @@ const LOGIN = /^[\w-]+$/;
 const SHOT_COST = 0.2;
 const JOB_RADIUS = 8;
 
-const TAUNTS = [
-  "Your code has more bugs than this street!",
-  "I've seen cleaner diffs in a merge conflict!",
-  "Did you test that, or just pray?",
-  "Nice commit message. 'fix'. Very descriptive.",
-  "You push to main on a Friday, don't you?",
-  "My linter cries when it reads your code!",
-  "Is that tech debt, or your whole architecture?",
-  "Even the bugs filed a complaint about you!",
+/** Flight. Speeds in m/s, heights in metres. */
+type AirMode = "none" | "plane" | "fall" | "chute";
+const NO_PLANE = -1;
+const LEFT_PLANE = -2;
+const PLANE_REACH = 7;
+/** A parked plane's footprint as circles in its own frame: metres to port, metres toward the nose, radius. */
+const PLANE_SOLIDS: readonly (readonly [number, number, number])[] = [
+  [0, 1.8, 0.9],
+  [0, 0.3, 1.1],
+  [0, -1.4, 0.9],
+  [0, -3, 0.8],
+  [2, 0.35, 0.8],
+  [-2, 0.35, 0.8],
+  [3.6, 0.35, 0.8],
+  [-3.6, 0.35, 0.8],
 ];
-
-const COMEBACKS = [
-  "Says the one with 40 open TODOs.",
-  "Bold words from someone who force-pushes.",
-  "At least my tests pass. Sometimes.",
-  "I'm telling the maintainers.",
-  "Rude. I reviewed your PR last week!",
-  "Come back when your build is green.",
-  "That's going in the retro.",
-  "You kiss your keyboard with that mouth?",
-];
+const TAKEOFF_SPEED = 24;
+const PLANE_SLOW = 30;
+const PLANE_CRUISE = 44;
+const PLANE_TOP = 60;
+const PLANE_BANK = 0.6;
+const CEILING = 220;
+const MIN_JUMP = 25;
+const FALL_SPEED = 30;
+const CHUTE_AUTO = 55;
+const DROP_ALTITUDE = 170;
+/** A drop pass starts this far short of the target and ends this far beyond it. */
+const DROP_RUN = 300;
+const DROP_PAST = 90;
+const LANDING_RADIUS = 7.5;
+const ROOF_PAD = 0.9;
+const VALET_LANE = 2.6;
+/** Metres from a ring's or a fountain's centre within which a walker can use it. */
+const RING_REACH = 6.4;
+const FOUNTAIN_REACH = 5.6;
+const WISH_COST = 5;
+const WISH_COOLDOWN = 20;
 
 type Job = { title: string; sub: string; x: number; z: number; reward: number; timeLeft: number };
-
-const SMALL_TALK = [
-  "Lovely day for a refactor.",
-  "I only came out for coffee. Three pull requests later…",
-  "Mind the merge conflicts on the corner.",
-  "They say the tallest tower has the most stars.",
-  "My build is green. I'm not touching anything.",
-  "Have you tried turning the cache off and on again?",
-  "I read the README. All of it. Twice.",
-  "Somebody left a TODO on this pavement in 2019.",
-  "Tabs or spaces? Don't answer that out loud here.",
-  "Nice ride. Does it come with tests?",
-  "The newsstand has today's trending repos.",
-  "It works on my street.",
-];
 
 function wrapAngle(a: number) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -97,6 +104,7 @@ export class GameEngine {
   private readonly camera = new PerspectiveCamera(60, 1, 0.5, 1300);
   private readonly bin = new Bin();
   private readonly resolution: AdaptiveResolution;
+  private readonly range: AdaptiveRange;
   private readonly resizeObserver: ResizeObserver | null;
   private readonly reducedMotion: boolean;
   private readonly time = { value: 0 };
@@ -126,6 +134,10 @@ export class GameEngine {
   private running = false;
   private paused = false;
   private showroom: boolean;
+  /** What the showroom camera circles: the car, or the character while the wardrobe is open. */
+  private showroomFocus: "car" | "character" = "car";
+  /** `orbit` when the character last changed clothes; they turn on the spot from there. */
+  private turnFrom = 0;
   private disposed = false;
   private lastTime: number | null = null;
   private hudClock = 0;
@@ -190,6 +202,8 @@ export class GameEngine {
   private pinnedUntil = 0;
   private pendingPin: { region: number; index: number; until: number } | null = null;
   private talk: Talk | null = null;
+  /** The freshest billboard headline, for passers-by to mention. */
+  private headline: string | null = null;
 
   private weatherMode: WeatherMode = "auto";
   private dayTime: DayTime = "auto";
@@ -210,6 +224,23 @@ export class GameEngine {
   private tauntCounter = 0;
   private readonly player = { x: 0, z: 0, radius: 0.5, onFoot: false, speed: 0 };
   private readonly landSpot = { x: 0, z: 0 };
+
+  /** Boxing rings, wishing fountains and daily challenges; their methods have sections of their own below. */
+  private readonly rings: ReturnType<typeof createRings>;
+  private readonly fountains: ReturnType<typeof createFountains>;
+  private readonly today = new Date();
+  private nearRing: Ring | null = null;
+  private nearFountain: Fountain | null = null;
+  private wishCooldown = 0;
+  /** Non-null while the player is in a ring. `bout` is null until the first bell. */
+  private inRing: { ring: Ring; bout: Bout | null; tier: number; settled: boolean; prize: number } | null = null;
+  private rival: CharacterModel | null = null;
+  private rivalTier = -1;
+  /** How both boxers stand while no bout is on. */
+  private readonly ready: Fighter = createBout(0).player;
+  private readonly boxIntent: BoxIntent = { punch: null, dodge: 0, block: false };
+  private readonly boxHeld = { jab: false, hook: false, dodge: 0 };
+  private readonly boxTouch: BoxIntent = { punch: null, dodge: 0, block: false };
 
   private readonly look = new Vector3();
   private readonly ndc = new Vector2();
@@ -237,7 +268,8 @@ export class GameEngine {
     const ratio = maxPixelRatio(tier);
     this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: tier === "high" && ratio < 1.5, powerPreference: "high-performance", alpha: false, stencil: false });
     this.renderer.setPixelRatio(ratio);
-    this.resolution = new AdaptiveResolution(ratio, tier === "low" ? 0.6 : 0.75);
+    this.resolution = new AdaptiveResolution(ratio, tier === "low" ? 0.6 : 0.75, peakPixelRatio(tier));
+    this.range = new AdaptiveRange(tier);
     this.canvas.addEventListener("webglcontextlost", this.onContextLost);
 
     const shared: Shared = { bin: this.bin, palette, fonts: opts.fonts, tier, reducedMotion: this.reducedMotion, seed: this.seed };
@@ -251,6 +283,10 @@ export class GameEngine {
     this.pickups = createPickups(shared);
     this.stalls = createStalls(shared, (bx, bz) => this.world.islandOfBlock(bx, bz) !== null);
     this.combat = createCombat(shared);
+    this.aircraft = createAircraft(shared, this.world);
+    this.scene.add(this.aircraft.group);
+    this.rings = createRings(shared, this.world);
+    this.fountains = createFountains(shared, this.world);
     this.weather.onThunder = () => {
       if (!this.live()) return;
       this.opts.onEvent?.({ type: "thunder" });
@@ -258,13 +294,13 @@ export class GameEngine {
     };
     this.beacon = new Mesh(
       new CylinderGeometry(2.4, 2.4, 70, 18, 1, true).translate(0, 35, 0),
-      new MeshBasicMaterial({ color: color(palette.accents[0]), transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }),
+      new MeshBasicMaterial({ color: color(palette.accents[0]), transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false }),
     );
     this.beacon.visible = false;
     this.bin.addTree(this.beacon);
 
     this.spec = carSpec(opts.loadout.car);
-    this.vehicle = createVehicle(opts.loadout.car, opts.loadout.paint, palette.dark);
+    this.vehicle = createVehicle(opts.loadout.car, opts.loadout.paint, palette.dark, tier === "low");
     this.character = createCharacter(opts.loadout.character);
     this.character.setArmed(false);
     this.mascot = new Mesh(new BoxGeometry(0.62, 0.62, 0.62), new MeshBasicMaterial({ color: color(palette.heat[3]) }));
@@ -272,6 +308,8 @@ export class GameEngine {
     this.vehicle.group.add(this.mascot);
 
     this.scene.add(this.weather.group, this.ground.group, this.chunks.group, this.trees.group, this.pedestrians.mesh, this.traffic.mesh, this.pickups.group, this.stalls.group, this.combat.group, this.beacon, this.vehicle.group, this.character.group);
+
+    this.scene.add(this.rings.group, this.fountains.group);
 
     const start = this.world.regionSpawn(this.world.regions[0]);
     this.x = start.x;
@@ -343,16 +381,24 @@ export class GameEngine {
     this.emitHud();
   }
 
+  /** The wardrobe frames the character instead of the car. */
+  setShowroomFocus(focus: "car" | "character") {
+    if (this.disposed) return;
+    this.showroomFocus = focus;
+    this.turnFrom = this.orbit;
+  }
+
   setLoadout(loadout: Loadout) {
     if (this.disposed) return;
+    this.turnFrom = this.orbit;
     this.vehicle.group.remove(this.mascot);
     this.scene.remove(this.vehicle.group, this.character.group);
     this.vehicle.dispose();
     this.character.dispose();
     this.spec = carSpec(loadout.car);
-    this.vehicle = createVehicle(loadout.car, loadout.paint, this.opts.palette.dark);
+    this.vehicle = createVehicle(loadout.car, loadout.paint, this.opts.palette.dark, this.tier === "low");
     this.character = createCharacter(loadout.character);
-    this.character.setArmed(this.onFoot);
+    this.character.setArmed(this.onFoot && !this.inRing);
     this.vehicle.setLights(this.lightsOn);
     this.vehicle.group.add(this.mascot);
     this.scene.add(this.vehicle.group, this.character.group);
@@ -374,15 +420,24 @@ export class GameEngine {
   }
 
   clearSelection() {
-    this.dismissed = this.pinned ?? this.nearby;
+    // With cards on click only, the building beside the player stays available to E after its card is closed.
+    const auto = getSettings().autoCards;
+    this.dismissed = auto ? (this.pinned ?? this.nearby) : null;
     this.pinned = null;
-    this.nearby = null;
+    if (auto) this.nearby = null;
     this.emitHud();
   }
 
   /** Walk into the building in front of the player, or follow up on a chat. */
   interact() {
     if (!this.live()) return;
+    if (this.flightInteract()) return;
+    const site = this.site;
+    if (site) {
+      if (site === "ring") this.enterRing();
+      else this.tossCoin();
+      return;
+    }
     const info = this.info(this.pinned ?? this.nearby);
     const stall = this.nearStall;
     if (stall && (this.onFoot || !info)) {
@@ -399,6 +454,10 @@ export class GameEngine {
   /** Get out of the car, or back in when standing next to it. */
   toggleFoot() {
     if (!this.live() || this.phase === "done") return;
+    if (this.flightToggle()) {
+      this.emitHud();
+      return;
+    }
     if (!this.onFoot) {
       if (Math.abs(this.speed) > 4) {
         this.say("Slow down first", "Stop the car to step out.", 1.8);
@@ -435,8 +494,10 @@ export class GameEngine {
     if (this.disposed || !this.canTravel) return false;
     const region = this.world.region(regionId);
     if (!region) return false;
+    this.leaveRing();
     const lot = entryIndex === null ? null : this.world.lotSpawn(region, entryIndex);
     const at = lot ?? this.world.regionSpawn(region);
+    this.stowFlight();
     this.x = at.x;
     this.z = at.z;
     this.heading = at.heading;
@@ -519,7 +580,7 @@ export class GameEngine {
   taunt() {
     if (!this.live() || this.phase === "done") return;
     this.tauntCounter += 1;
-    const line = TAUNTS[(this.tauntCounter * 3 + (this.seed % 7)) % TAUNTS.length];
+    const line = taunt(this.tauntCounter * 3 + (this.seed % 7));
     let heard = false;
     for (const walker of this.pedestrians.walkers) {
       if (!walker.placed || walker.down > 0 || Math.hypot(walker.x - this.px, walker.z - this.pz) > 10) continue;
@@ -527,7 +588,7 @@ export class GameEngine {
       heard = true;
     }
     this.cheerTimer = 0.9;
-    this.say(`“${line}”`, heard ? `Passer-by: “${COMEBACKS[(this.tauntCounter * 5 + 1) % COMEBACKS.length]}”` : "Nobody was close enough to hear that.", 3.2);
+    this.say(`“${line}”`, heard ? `Passer-by: “${comeback(this.tauntCounter * 5 + 1)}”` : "Nobody was close enough to hear that.", 3.2);
     this.emitHud();
   }
 
@@ -602,7 +663,9 @@ export class GameEngine {
 
   /** Headlines for the in-world billboards. */
   setHeadlines(lines: string[]) {
-    if (!this.disposed) this.chunks.setHeadlines(lines);
+    if (this.disposed) return;
+    this.headline = lines[0] ?? null;
+    this.chunks.setHeadlines(lines);
   }
 
   /** Streaming counters, for debugging and tests. */
@@ -614,6 +677,7 @@ export class GameEngine {
   /** Ends the run now and reports it through onFinish (the "Finish run" button). */
   finish() {
     if (this.disposed || this.finished) return;
+    this.leaveRing();
     this.conclude();
   }
 
@@ -633,6 +697,7 @@ export class GameEngine {
     this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
     this.vehicle.dispose();
     this.character.dispose();
+    this.rival?.dispose();
     this.bin.dispose();
     this.renderer.dispose();
     this.canvas.remove();
@@ -640,7 +705,12 @@ export class GameEngine {
 
   /* ---------------- loop ---------------- */
 
+  /** True while the street game takes input: not paused, not in the garage, not over, and not in a boxing ring. */
   private live() {
+    return this.awake() && !this.inRing;
+  }
+
+  private awake() {
     return !this.disposed && !this.paused && !this.showroom && !this.finished;
   }
 
@@ -696,15 +766,15 @@ export class GameEngine {
   }
 
   private get px() {
-    return this.onFoot ? this.fx : this.x;
+    return this.flying ? this.ax : this.onFoot ? this.fx : this.x;
   }
 
   private get pz() {
-    return this.onFoot ? this.fz : this.z;
+    return this.flying ? this.az : this.onFoot ? this.fz : this.z;
   }
 
   private get pHeading() {
-    return this.onFoot ? this.fHeading : this.heading;
+    return this.flying ? this.aHeading : this.onFoot ? this.fHeading : this.heading;
   }
 
   private onFrame = (timeMs: number) => {
@@ -716,21 +786,33 @@ export class GameEngine {
     const dt = Math.min(0.25, Math.max(0.001, frameMs / 1000));
     const ratio = last === null ? null : this.resolution.sample(frameMs);
     if (ratio !== null) this.renderer.setPixelRatio(ratio);
+    // Under sustained load with no resolution left to drop, the fog and the streaming radius close in a little.
+    const range = last === null ? null : this.range.sample(frameMs, this.resolution.atFloor);
+    if (range !== null) {
+      this.weather.setRange(range);
+      this.chunks.setRange(range);
+    }
 
     if (this.showroom) {
       this.time.value += dt;
       this.streamWorld(dt);
       if (!this.reducedMotion) this.orbit += dt * 0.35;
       this.placeActors(0);
-      let r = Math.min(8, this.vehicle.length * 2 + 3.2) + (this.portrait ? 2 : 0);
+      // The wardrobe circles the character from close up; the garage circles the car.
+      const dressing = this.showroomFocus === "character";
+      const tx = dressing ? this.character.group.position.x : this.x;
+      const tz = dressing ? this.character.group.position.z : this.z;
+      let r = dressing ? (this.portrait ? 4.8 : 3.4) : Math.min(8, this.vehicle.length * 2 + 3.2) + (this.portrait ? 2 : 0);
       const ox = Math.sin(this.heading + this.orbit);
       const oz = Math.cos(this.heading + this.orbit);
-      for (let tries = 0; tries < 3 && this.insideBuilding(this.x + ox * r, this.z + oz * r, 2.6); tries += 1) r *= 0.7;
-      this.camera.position.set(this.x + ox * r, this.portrait ? 3.4 : 2.6, this.z + oz * r);
+      for (let tries = 0; tries < 3 && this.insideBuilding(tx + ox * r, tz + oz * r, 2.6); tries += 1) r *= 0.7;
+      this.camera.position.set(tx + ox * r, dressing ? (this.portrait ? 2.5 : 1.7) : this.portrait ? 3.4 : 2.6, tz + oz * r);
       // On a phone the garage sheet covers the lower half, so the car is framed in the upper half.
-      this.look.set(this.x, this.portrait ? -2.4 : 1, this.z);
+      this.look.set(tx, dressing ? (this.portrait ? -0.5 : 1.05) : this.portrait ? -2.4 : 1, tz);
       this.camera.lookAt(this.look);
-      this.stalls.update(dt, this.time.value, this.x, this.z);
+      this.stalls.update(dt, this.time.value, tx, tz);
+      this.rings.update(this.time.value, this.x, this.z, null);
+      if (this.fountains.update(dt, this.time.value, this.x, this.z)) this.bless();
       this.weather.update(dt, this.time.value, this.camera.position);
       this.syncSky();
       this.ground.update(this.time.value, this.camera.position.x, this.camera.position.z);
@@ -743,12 +825,21 @@ export class GameEngine {
       return;
     }
 
+    if (this.inRing) {
+      this.boxFrame(dt);
+      return;
+    }
+
     const steps = Math.ceil(dt / 0.04);
     const stepDt = dt / steps;
     if (!this.finished) this.runTime += dt;
     let travelled = 0;
     for (let i = 0; i < steps; i += 1) {
       this.time.value += stepDt;
+      if (this.air !== "none") {
+        this.fly(stepDt);
+        continue;
+      }
       if (this.onFoot) {
         this.walk(stepDt);
         this.collideFoot();
@@ -768,10 +859,14 @@ export class GameEngine {
     this.traffic.update(dt, this.px, this.pz);
     this.pickups.update(time, this.phase === "mission");
     this.stalls.update(dt, time, this.px, this.pz);
+    this.rings.update(time, this.px, this.pz, null);
+    if (this.fountains.update(dt, time, this.px, this.pz)) this.bless();
+    this.wishCooldown = Math.max(0, this.wishCooldown - dt);
     this.fight(dt);
     this.tickJob(dt, time);
     this.tickStatus(dt);
     this.updateArrow(time);
+    this.tickFlight(dt, time);
 
     const lerp = 1 - Math.exp(-dt * 1.2);
     this.trees.foliageMaterial.color.lerp(this.foliageWant, lerp);
@@ -792,10 +887,14 @@ export class GameEngine {
       this.findTalk();
       const stall = this.stalls.nearest(this.px, this.pz, this.onFoot ? 3.8 : 7.5);
       this.nearStall = !this.onFoot && Math.abs(this.speed) > 6 ? null : stall;
+      this.scanFlight();
+      const walking = this.onFoot && this.air === "none";
+      this.nearRing = walking ? this.rings.nearest(this.fx, this.fz, RING_REACH) : null;
+      this.nearFountain = walking ? this.fountains.nearest(this.fx, this.fz, FOUNTAIN_REACH) : null;
     }
     if (this.toast && time > this.toastUntil) this.toast = null;
     this.hudClock += dt;
-    if (this.hudClock > 0.1) {
+    if (this.hudClock > (this.tier === "low" ? 0.15 : 0.1)) {
       this.hudClock = 0;
       this.emitHud();
     }
@@ -821,6 +920,8 @@ export class GameEngine {
       this.vehicle.setLights(lights);
     }
     this.ground.setWet(this.weather.wet);
+    this.chunks.setNight(this.weather.dark);
+    this.airSky();
   }
 
   private isBlocked = (x: number, z: number) => this.insideBuilding(x, z, 1) || this.world.constrain(x, z, 0.3, this.landSpot);
@@ -832,7 +933,7 @@ export class GameEngine {
     if (up) {
       this.cheerTimer = 1.4;
       this.opts.onEvent?.({ type: "levelup" });
-      this.say(`Level ${up.level}: ${up.title}`, "New gear and cars may have unlocked. Check the stalls and the garage.", 4);
+      this.say(`Level ${up.level}: ${up.title}`, `+${up.reward} coins. New gear and cars may have unlocked. Check the stalls and the garage.`, 4);
     }
   }
 
@@ -853,6 +954,7 @@ export class GameEngine {
       this.opts.onEvent?.({ type: "kill" });
       this.gain(coins, tick.kills * 12, "bugs");
       this.say(tick.kills > 1 ? `${tick.kills} bugs squashed` : "Bug squashed", `+${coins} coins bounty`, 1.6);
+      this.challenge("bugs", tick.kills);
     }
     if (tick.hurt > 0 && this.onFoot && this.shield <= 0) {
       this.health -= tick.hurt * (this.save.has("vest") ? 0.6 : 1);
@@ -873,7 +975,7 @@ export class GameEngine {
   }
 
   private wipeout() {
-    const lost = this.save.fine(Math.round(this.save.get().coins * 0.1));
+    const lost = this.save.fine(Math.min(150, Math.round(this.save.get().coins * 0.1)));
     this.health = 1;
     this.shield = 4;
     this.heat = 0;
@@ -890,7 +992,7 @@ export class GameEngine {
     if (!job) return;
     this.beacon.scale.setScalar(this.reducedMotion ? 1 : 1 + Math.sin(time * 3) * 0.08);
     job.timeLeft -= dt;
-    if (Math.hypot(job.x - this.px, job.z - this.pz) < JOB_RADIUS) {
+    if (this.air === "none" && Math.hypot(job.x - this.px, job.z - this.pz) < JOB_RADIUS) {
       this.job = null;
       this.beacon.visible = false;
       this.score += job.reward * 10;
@@ -898,6 +1000,7 @@ export class GameEngine {
       this.opts.onEvent?.({ type: "job", done: true });
       this.gain(job.reward, 40, "jobs");
       this.say("Pull request merged!", `${job.title} · +${job.reward} coins`, 3.4);
+      this.challenge("jobs");
     } else if (job.timeLeft <= 0) {
       this.job = null;
       this.beacon.visible = false;
@@ -939,12 +1042,14 @@ export class GameEngine {
     const v = this.vehicle;
     v.group.position.set(this.x, 0, this.z);
     v.group.rotation.y = this.heading;
-    const steer = this.onFoot || this.showroom ? 0 : this.input.steer;
+    const steer = this.onFoot || this.showroom || this.air !== "none" ? 0 : this.input.steer;
     this.steerSmooth += (steer - this.steerSmooth) * 0.25;
     const lean = Math.min(1, Math.abs(this.speed) / 20);
-    const roll = still ? 0 : this.steerSmooth * lean * (v.seat ? -0.3 : 0.07);
+    // Positive roll tips the roof toward the driver's right, which is where a right turn (steer > 0) goes.
+    const roll = still ? 0 : this.steerSmooth * lean * (v.leans ? 0.3 : -0.07);
     v.animate(travelled, this.steerSmooth, roll, still ? 0 : Math.max(-0.05, Math.min(0.05, this.pitch)));
-    v.setBraking(!this.onFoot && !this.showroom && this.input.throttle < 0);
+    v.setBraking(!this.onFoot && !this.showroom && this.air === "none" && this.input.throttle < 0);
+    v.setBoosting(!this.onFoot && !this.showroom && this.boostTimer > 0);
     this.mascot.visible = v.roof > 0;
     this.mascot.position.set(0, v.roof + 0.42 + (still ? 0 : Math.sin(time * 4) * 0.06), -0.25);
     this.mascot.rotation.y = still ? 0 : time * 2;
@@ -954,8 +1059,12 @@ export class GameEngine {
     if (this.showroom) {
       c.group.visible = true;
       const side = this.spec.radius + 1.3;
-      c.group.position.set(this.x - Math.cos(this.heading) * side, 0, this.z + Math.sin(this.heading) * side);
-      c.group.rotation.set(0, this.heading + this.orbit, 0);
+      const dressing = this.showroomFocus === "character";
+      // Trying clothes on at a boutique happens where the player stands; in the garage, beside the car.
+      if (dressing && this.onFoot) c.group.position.set(this.fx, 0, this.fz);
+      else c.group.position.set(this.x - Math.cos(this.heading) * side, 0, this.z + Math.sin(this.heading) * side);
+      // They face the camera, and in the wardrobe turn slowly on the spot so the back shows too.
+      c.group.rotation.set(0, this.heading + this.orbit + (dressing ? (this.orbit - this.turnFrom) * 1.5 : 0), 0);
       c.setShadow(true);
     } else if (this.onFoot) {
       c.group.visible = true;
@@ -966,14 +1075,17 @@ export class GameEngine {
       pose = this.hurtTimer > 0 ? "hurt" : this.aimTimer > 0 ? "aim" : !moving ? (this.cheerTimer > 0 ? "cheer" : "idle") : Math.abs(this.fSpeed) > WALK_SPEED + 0.5 ? "run" : "walk";
     } else if (v.seat) {
       c.group.visible = true;
-      c.group.position.set(this.x + Math.sin(this.heading) * v.seat.z, v.seat.y - 0.76, this.z + Math.cos(this.heading) * v.seat.z);
+      const seatX = v.seat.x ?? 0;
+      c.group.position.set(this.x + Math.sin(this.heading) * v.seat.z + Math.cos(this.heading) * seatX, v.seat.y - 0.76, this.z + Math.cos(this.heading) * v.seat.z - Math.sin(this.heading) * seatX);
       c.group.rotation.set(0, this.heading, roll);
       c.setShadow(false);
-      pose = "sit";
+      // A seat off the centre line is a car seat; a saddle is astride.
+      pose = v.seat.x === undefined ? "sit" : "drive";
     } else {
       c.group.visible = false;
     }
     c.animate(pose, this.stride, still);
+    this.placeFlight();
   }
 
   /* ---------------- driving ---------------- */
@@ -1000,7 +1112,8 @@ export class GameEngine {
     const wet = this.save.has("tyres") ? 0 : this.weather.wet;
     const top = (boosting ? spec.boostSpeed : spec.topSpeed) * pep;
     if (throttle > 0) {
-      this.speed += (this.speed < 0 ? 34 : boosting ? spec.accel * 2 : spec.accel) * dt;
+      // The engine only pulls up to the limit; above it (a boost just ended) the car coasts down below.
+      if (this.speed < top) this.speed = Math.min(top, this.speed + (this.speed < 0 ? 34 : boosting ? spec.accel * 2 : spec.accel) * dt);
     } else if (throttle < 0) {
       this.speed -= (this.speed > 0.5 ? 36 * (1 - wet * 0.3) : 10) * dt;
     } else {
@@ -1126,6 +1239,8 @@ export class GameEngine {
       this.speed *= 0.8;
     }
 
+    this.clearSites(false);
+
     for (const barrier of this.barriers) {
       if (barrier.hitAt >= 0 || Math.hypot(barrier.x - this.x, barrier.z - this.z) > spec.radius + 0.8) continue;
       barrier.hitAt = time;
@@ -1169,6 +1284,7 @@ export class GameEngine {
       this.fx += (dx / d) * (blocker.r - d);
       this.fz += (dz / d) * (blocker.r - d);
     }
+    this.clearSites(true);
     this.settleFoot();
   }
 
@@ -1308,6 +1424,7 @@ export class GameEngine {
         perfect ? `Every cube collected. +${bonus.toLocaleString("en-US")} bonus · +60 coins` : `${this.monthCollected} of ${this.stacks.length} days collected. On to the next gate.`,
         3.4,
       );
+      if (perfect) this.challenge("month");
     }
     this.step += 1;
     if (this.step >= plan.order.length) {
@@ -1359,9 +1476,795 @@ export class GameEngine {
     this.opts.onFinish?.(this.result(false));
   }
 
+  /* ---------------- flight ---------------- */
+
+  private readonly aircraft: Aircraft;
+  private air: AirMode = "none";
+  /** The player while airborne, and the plane while they are in it. */
+  private ax = 0;
+  private ay = 0;
+  private az = 0;
+  private aHeading = 0;
+  /** Speed over the ground and vertical speed, in m/s. */
+  private aSpeed = 0;
+  private aVy = 0;
+  private aBank = 0;
+  private aPitch = 0;
+  /** The plane is on its wheels. */
+  private grounded = false;
+  /** Seconds in the current air mode. */
+  private airClock = 0;
+  private chuteOpen = 0;
+  private airKey = false;
+  private droneClock = 0;
+  private camDrop = 1.6;
+  private strayed = false;
+  private flownBefore = false;
+  /** What the aircraft lamps were last told; null before the first frame. */
+  private lampsOn: boolean | null = null;
+  /** An airfield index, LEFT_PLANE or NO_PLANE: the plane the player could climb into right now. */
+  private nearPlane = NO_PLANE;
+  /** The plane itself: flown, left standing somewhere, or flying off for `ghost` seconds after a jump. */
+  private readonly craft = { out: false, field: -1, x: 0, y: 0, z: 0, heading: 0, pitch: 0, bank: 0, speed: 0, ghost: 0 };
+  /** A fast-travel pass: the plane flies itself toward (ex, ez) and the player is dropped there at the latest. */
+  private drop: { ex: number; ez: number } | null = null;
+  private landing: { x: number; z: number } | null = null;
+
+  private get flying() {
+    return this.air !== "none" && !this.showroom;
+  }
+
+  /** True when a region is on the island the player is on (or nearest to). */
+  sameIsland(regionId: string) {
+    const region = this.world.region(regionId);
+    return region !== null && this.world.islandAt(this.px, this.pz).index === region.island;
+  }
+
+  /**
+   * Fast travel by air: the player arrives in the plane, already at altitude and flying itself on a straight
+   * pass over a region's plaza (or one entry's building), and jumps when ready. With reduced motion this is
+   * the instant `travelTo` instead.
+   */
+  dropInto(regionId: string, entryIndex: number | null = null): boolean {
+    if (this.reducedMotion) return this.travelTo(regionId, entryIndex);
+    if (this.disposed || !this.canTravel || this.phase !== "roam") return false;
+    const region = this.world.region(regionId);
+    if (!region) return false;
+    this.leaveRing();
+    const lot = entryIndex === null ? null : this.world.lotSpawn(region, entryIndex);
+    const at = lot ?? this.world.regionSpawn(region);
+    // The pass comes in from wherever the player was.
+    const far = Math.hypot(at.x - this.px, at.z - this.pz) > 1;
+    const heading = far ? Math.atan2(at.x - this.px, at.z - this.pz) : 0;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    this.stowFlight();
+    this.craft.field = this.nearestField(at.x, at.z);
+    this.enterPlane(at.x - sin * DROP_RUN, DROP_ALTITUDE, at.z - cos * DROP_RUN, heading, PLANE_CRUISE);
+    this.grounded = false;
+    this.drop = { ex: at.x + sin * DROP_PAST, ez: at.z + cos * DROP_PAST };
+    this.setLanding({ x: at.x, z: at.z });
+    this.camHeading = heading;
+    this.dismissed = null;
+    this.pendingPin = lot && entryIndex !== null ? { region: region.index, index: entryIndex, until: this.time.value + 60 } : null;
+    this.updateBounds();
+    this.chunks.update(1, this.ax, this.az, true);
+    this.opts.onEvent?.({ type: "prop" });
+    this.say(`Dropping into ${region.source.title}`, "Jump when ready: press F or tap Jump. You go on your own at the end of the pass.", 5);
+    this.placeActors(0);
+    this.placeCamera(1, true);
+    if (this.paused || this.showroom) this.renderer.render(this.scene, this.camera);
+    this.emitHud();
+    return true;
+  }
+
+  /**
+   * Fast travel to an airfield, the one on the player's island unless `index` names another: the car arrives
+   * on the tarmac beside the parked plane.
+   */
+  travelToAirfield(index?: number): boolean {
+    if (this.disposed || !this.canTravel) return false;
+    const island = this.world.islandAt(this.px, this.pz).index;
+    const field = index === undefined ? this.world.airfields.find((candidate) => candidate.island === island) : this.world.airfields[index];
+    if (!field) return false;
+    this.stowFlight();
+    this.leaveRing();
+    // On the shore side of the threshold, pointing the same way as the runway.
+    this.x = field.x - field.vx * 7;
+    this.z = field.z - field.vz * 7;
+    this.heading = field.heading;
+    this.camHeading = field.heading;
+    this.speed = 0;
+    this.onFoot = false;
+    this.character.setArmed(false);
+    this.talk = null;
+    this.nearStall = null;
+    this.nearby = null;
+    this.pinned = null;
+    this.dismissed = null;
+    this.pendingPin = null;
+    this.updateBounds();
+    if (this.phase === "roam") {
+      this.route = this.routeNear(this.x, this.z, this.heading);
+      this.layMonth();
+    }
+    this.chunks.update(1, this.x, this.z, true);
+    this.say("At the airfield", `${this.world.islands[field.island].name}. Walk or drive up to the plane and press F to fly.`, 3.6);
+    this.placeActors(0);
+    this.placeCamera(1, true);
+    if (this.paused || this.showroom) this.renderer.render(this.scene, this.camera);
+    this.emitHud();
+    return true;
+  }
+
+  private flightHud(): Pick<HudState, "air" | "altitude" | "airspeed" | "nearPlane" | "dropping" | "landingDistance"> {
+    const up = this.air !== "none";
+    const air: AirState = this.air === "plane" && this.grounded ? "taxi" : this.air;
+    const ring = up ? this.landing : null;
+    return {
+      air,
+      altitude: up ? Math.max(0, Math.round(this.ay)) : 0,
+      airspeed: up ? Math.round(Math.hypot(this.aSpeed, this.aVy) * 3.6) : 0,
+      nearPlane: !up && this.nearPlane !== NO_PLANE,
+      dropping: this.drop !== null,
+      landingDistance: ring ? Math.round(Math.hypot(ring.x - this.ax, ring.z - this.az)) : null,
+    };
+  }
+
+  /** The F key and the on-screen button: board, climb out, jump, or open the parachute. True when it was a flight matter. */
+  private flightToggle(): boolean {
+    if (this.air === "plane") {
+      if (!this.grounded) this.jump(false);
+      else if (this.aSpeed > 3) this.say("Still rolling", "Brake to a stop to climb out, or take off and jump.", 2);
+      else this.leavePlane();
+      return true;
+    }
+    if (this.air === "fall") {
+      this.openChute(false);
+      return true;
+    }
+    if (this.air === "chute") return true;
+    return this.board();
+  }
+
+  private flightInteract(): boolean {
+    return this.air === "none" && this.board();
+  }
+
+  /** Runs with the other proximity checks: which plane is within reach, and whether a plane left behind goes home. */
+  private scanFlight() {
+    if (this.air !== "none") {
+      this.nearStall = null;
+      this.nearPlane = NO_PLANE;
+      return;
+    }
+    const x = this.px;
+    const z = this.pz;
+    const craft = this.craft;
+    let best = NO_PLANE;
+    let bestD = this.onFoot ? PLANE_REACH : PLANE_REACH + this.spec.radius;
+    if (craft.out && craft.ghost <= 0) {
+      const d = Math.hypot(craft.x - x, craft.z - z);
+      if (d > 240) this.stowCraft();
+      else if (d < bestD) {
+        bestD = d;
+        best = LEFT_PLANE;
+      }
+    }
+    for (const field of this.world.airfields) {
+      if (craft.out && craft.field === field.index) continue;
+      const d = Math.hypot(field.x - x, field.z - z);
+      if (d < bestD) {
+        bestD = d;
+        best = field.index;
+      }
+    }
+    this.nearPlane = best;
+  }
+
+  /** Climbs into the plane within reach. True when there was one, even if boarding was refused. */
+  private board(): boolean {
+    const which = this.nearPlane;
+    if (which === NO_PLANE) return false;
+    if (this.phase !== "roam") {
+      this.say("The plane can wait", "Finish the month loop first, then come back and fly.", 2.6);
+      return true;
+    }
+    if (!this.onFoot && Math.abs(this.speed) > 4) {
+      this.say("Slow down first", "Stop the car to climb into the plane.", 1.8);
+      return true;
+    }
+    const craft = this.craft;
+    const field = which === LEFT_PLANE ? null : this.world.airfields[which];
+    if (field) {
+      this.stowCraft();
+      craft.field = field.index;
+      this.enterPlane(field.x, 0, field.z, field.heading, 0);
+    } else {
+      this.enterPlane(craft.x, 0, craft.z, craft.heading, 0);
+    }
+    this.grounded = true;
+    this.opts.onEvent?.({ type: "prop" });
+    this.say(
+      this.flownBefore ? "In the cockpit" : "Your first flight!",
+      "W or Gas speeds up and climbs. S or Brake descends and lands. A and D bank. In the air, F jumps out with a parachute.",
+      this.flownBefore ? 4 : 8,
+    );
+    this.flownBefore = true;
+    return true;
+  }
+
+  private enterPlane(x: number, y: number, z: number, heading: number, speed: number) {
+    this.air = "plane";
+    this.ax = x;
+    this.ay = y;
+    this.az = z;
+    this.aHeading = heading;
+    this.aSpeed = speed;
+    this.aVy = 0;
+    this.aBank = 0;
+    this.aPitch = 0;
+    this.airClock = 0;
+    this.chuteOpen = 0;
+    this.droneClock = 0.6;
+    this.strayed = false;
+    this.speed = 0;
+    this.onFoot = false;
+    this.character.setArmed(false);
+    this.talk = null;
+    this.nearby = null;
+    this.pinned = null;
+    this.nearStall = null;
+    this.nearPlane = NO_PLANE;
+    this.craft.out = true;
+    this.craft.ghost = 0;
+    if (this.craft.field >= 0) this.aircraft.park(this.craft.field, false);
+  }
+
+  /** Steps out of the plane where it stands. It stays there, ready to be boarded again. */
+  private leavePlane() {
+    const craft = this.craft;
+    const heading = this.aHeading;
+    this.fx = this.ax - Math.cos(heading) * 2.4;
+    this.fz = this.az + Math.sin(heading) * 2.4;
+    this.touchdown();
+    craft.x = this.ax;
+    craft.y = 0;
+    craft.z = this.az;
+    craft.heading = heading;
+    craft.pitch = 0;
+    craft.bank = 0;
+    // Back on its own threshold it is simply the parked plane again.
+    const home = craft.field >= 0 ? this.world.airfields[craft.field] : null;
+    if (home && Math.hypot(home.x - craft.x, home.z - craft.z) < 6) this.stowCraft();
+    const stranded = Math.hypot(this.fx - this.x, this.fz - this.z) > 60;
+    if (stranded) this.valet();
+    this.say("Out of the plane", stranded ? "Your car has been brought round. The plane waits here if you want it again." : "The plane waits here. Press F beside it to fly again.", 3.2);
+  }
+
+  private jump(auto: boolean) {
+    if (this.ay < MIN_JUMP) {
+      this.say("Too low to jump", `Climb above ${MIN_JUMP} m first.`, 2);
+      return;
+    }
+    const craft = this.craft;
+    craft.ghost = 6;
+    craft.speed = Math.max(this.aSpeed, PLANE_CRUISE);
+    this.air = "fall";
+    this.airClock = 0;
+    this.chuteOpen = 0;
+    this.airKey = true;
+    this.aSpeed *= 0.5;
+    this.aVy = Math.min(this.aVy, 0) - 2;
+    this.drop = null;
+    if (!this.landing) this.setLanding(this.landingNear(this.ax, this.az));
+    this.opts.onEvent?.({ type: "jump" });
+    this.say(auto ? "Out you go!" : "Geronimo!", `A and D steer, W tracks forward. Space or F opens the parachute. It opens on its own at ${CHUTE_AUTO} m.`, 4);
+  }
+
+  private openChute(auto: boolean) {
+    if (!auto && this.airClock < 0.4) return;
+    this.air = "chute";
+    this.airClock = 0;
+    this.chuteOpen = 0;
+    this.aSpeed = Math.min(this.aSpeed, 12);
+    this.opts.onEvent?.({ type: "chute" });
+    if (!this.reducedMotion) this.shake = Math.max(this.shake, 0.25);
+    this.say("Parachute open", "A and D steer. W dives, S flares for a soft landing. Aim for the glowing ring.", 3.4);
+  }
+
+  /** Ends any air mode with the player standing on the nearest solid ground to where they were. */
+  private touchdown() {
+    if (this.air !== "plane") {
+      this.fx = this.ax;
+      this.fz = this.az;
+    }
+    this.air = "none";
+    this.ay = 0;
+    this.aVy = 0;
+    this.drop = null;
+    this.chuteOpen = 0;
+    this.aircraft.hideChute();
+    this.onFoot = true;
+    this.fHeading = this.aHeading;
+    this.fSpeed = 0;
+    this.character.setArmed(true);
+    if (this.pushOut(this.fx, this.fz, FOOT_RADIUS, this.contact)) {
+      this.fx = this.contact.x;
+      this.fz = this.contact.z;
+    }
+    this.settleFoot();
+  }
+
+  /** A parachute landing: pays for accuracy, brings the car, and moves the month gate if it was left far away. */
+  private land() {
+    const ring = this.landing;
+    this.touchdown();
+    this.setLanding(null);
+    this.valet();
+    const miss = ring ? Math.hypot(ring.x - this.fx, ring.z - this.fz) : Infinity;
+    const bullseye = miss <= LANDING_RADIUS;
+    this.cheerTimer = 1.4;
+    this.opts.onEvent?.({ type: "landing", bullseye });
+    this.challenge("parachute");
+    if (bullseye) {
+      this.score += 300;
+      this.say("Bullseye landing!", "+30 coins for hitting the ring. Your car has been dropped off beside you.", 4.2);
+      this.gain(30, 40);
+    } else if (miss <= 30) {
+      this.say("Close landing", `${Math.round(miss)} m from the ring: +10 coins. Your car has been dropped off beside you.`, 4.2);
+      this.gain(10, 15);
+    } else {
+      this.say("Landed", "Your car has been dropped off beside you. Land in the glowing ring next time for a bonus.", 4.2);
+    }
+    const gate = this.pickups.gateAt;
+    if (this.phase === "roam" && Math.hypot(gate.x - this.fx, gate.z - this.fz) > 320) {
+      this.route = this.routeNear(this.x, this.z, this.heading);
+      this.layMonth();
+    }
+  }
+
+  /** Brings the car to the street nearest the player, so a flight never leaves them stranded. */
+  private valet() {
+    const x = this.fx;
+    const z = this.fz;
+    const rx = Math.round((x - ROAD / 2) / PITCH) * PITCH + ROAD / 2;
+    const rz = Math.round((z - ROAD / 2) / PITCH) * PITCH + ROAD / 2;
+    const alongZ = Math.abs(x - rx) <= Math.abs(z - rz);
+    // The lane on the player's side of that street, a few metres up the road from them.
+    let cx = alongZ ? rx + (x >= rx ? VALET_LANE : -VALET_LANE) : x + 5;
+    let cz = alongZ ? z + 5 : rz + (z >= rz ? VALET_LANE : -VALET_LANE);
+    let heading = alongZ ? 0 : Math.PI / 2;
+    if (this.world.constrain(cx, cz, 1.8, this.spot) || Math.hypot(cx - x, cz - z) > 34) {
+      // No street close by (an airfield, a bridge): park right beside them instead.
+      heading = this.fHeading;
+      this.world.constrain(x - Math.cos(heading) * 3.6, z + Math.sin(heading) * 3.6, 1.8, this.spot);
+      cx = this.spot.x;
+      cz = this.spot.z;
+    }
+    if (this.pushOut(cx, cz, this.spec.radius, this.contact)) {
+      cx = this.contact.x;
+      cz = this.contact.z;
+    }
+    this.x = cx;
+    this.z = cz;
+    this.heading = heading;
+    this.speed = 0;
+  }
+
+  /** The plane clipped a building: the player is thrown clear under a canopy, or set down if already low. */
+  private bail() {
+    this.crash(0.6);
+    this.stowCraft();
+    this.drop = null;
+    this.clearRoofs(0, true);
+    if (this.ay > 15) {
+      this.air = "chute";
+      this.airClock = 0;
+      this.chuteOpen = 0;
+      this.aVy = -3;
+      this.aSpeed = 6;
+      if (!this.landing) this.setLanding(this.landingNear(this.ax, this.az));
+      this.opts.onEvent?.({ type: "chute" });
+      this.say("Clipped a building!", "You bailed out in time. Steer the parachute down. The plane is back at its airfield.", 4.2);
+      return;
+    }
+    this.air = "fall";
+    this.touchdown();
+    this.setLanding(null);
+    this.valet();
+    this.say("Rough landing", "No harm done. The plane is back at its airfield and your car is beside you.", 4.2);
+  }
+
+  /** The plane went into the sea: the player comes round beside the parked plane at its airfield. */
+  private ditch() {
+    this.crash(0.5);
+    const home = this.world.airfields[this.craft.field >= 0 ? this.craft.field : this.nearestField(this.ax, this.az)];
+    this.stowCraft();
+    this.setLanding(null);
+    if (home) {
+      this.ax = home.x - Math.cos(home.heading) * 2.6;
+      this.az = home.z + Math.sin(home.heading) * 2.6;
+      this.aHeading = home.heading;
+    }
+    this.air = "fall";
+    this.touchdown();
+    this.valet();
+    this.camHeading = this.fHeading;
+    this.updateBounds();
+    this.chunks.update(1, this.fx, this.fz, true);
+    this.placeCamera(1, true);
+    this.say("Splash!", "Fished out and dried off. You are back at the airfield, and so is the plane.", 4.2);
+  }
+
+  /** Sends the flown plane home: it disappears and the one parked on its airfield is back. */
+  private stowCraft() {
+    const craft = this.craft;
+    if (craft.field >= 0) this.aircraft.park(craft.field, true);
+    craft.out = false;
+    craft.field = -1;
+    craft.ghost = 0;
+    this.aircraft.hideCraft();
+  }
+
+  /** Drops every bit of flight state without ceremony, for fast travel. */
+  private stowFlight() {
+    this.stowCraft();
+    this.air = "none";
+    this.ay = 0;
+    this.drop = null;
+    this.chuteOpen = 0;
+    this.aircraft.hideChute();
+    this.setLanding(null);
+  }
+
+  private setLanding(ring: { x: number; z: number } | null) {
+    this.landing = ring;
+    if (ring) this.aircraft.placeRing(ring.x, ring.z);
+    else this.aircraft.hideRing();
+  }
+
+  /** The landing ring for a jump at (x, z): on the street by the plaza of the region below, or the nearest one. */
+  private landingNear(x: number, z: number) {
+    let region = this.world.regionAt(x, z);
+    if (!region) {
+      let bestD = Infinity;
+      for (const index of this.world.islandAt(x, z).regions) {
+        const spawn = this.world.regionSpawn(this.world.regions[index]);
+        const d = Math.hypot(spawn.x - x, spawn.z - z);
+        if (d < bestD) {
+          bestD = d;
+          region = this.world.regions[index];
+        }
+      }
+    }
+    const spawn = this.world.regionSpawn(region ?? this.world.regions[0]);
+    if (Math.hypot(spawn.x - x, spawn.z - z) <= this.ay * 1.1 + 40) return { x: spawn.x, z: spawn.z };
+    // The plaza is further than a canopy can glide from this height: the street crossing a short way ahead instead.
+    const ahead = Math.min(90, this.ay * 0.5);
+    const cx = Math.round((x + Math.sin(this.aHeading) * ahead - ROAD / 2) / PITCH) * PITCH + ROAD / 2;
+    const cz = Math.round((z + Math.cos(this.aHeading) * ahead - ROAD / 2) / PITCH) * PITCH + ROAD / 2;
+    this.world.constrain(cx, cz, 3, this.spot);
+    return { x: this.spot.x, z: this.spot.z };
+  }
+
+  private nearestField(x: number, z: number) {
+    let best = -1;
+    let bestD = Infinity;
+    for (const field of this.world.airfields) {
+      const d = Math.hypot(field.x - x, field.z - z);
+      if (d < bestD) {
+        bestD = d;
+        best = field.index;
+      }
+    }
+    return best;
+  }
+
+  /** One simulation step of whichever air mode is on. */
+  private fly(dt: number) {
+    this.airClock += dt;
+    // A queued boost tap is a car thing.
+    this.input.consumeBoost();
+    if (this.air === "plane") this.flyPlane(dt);
+    else if (this.air === "fall") this.freeFall(dt);
+    else if (this.air === "chute") this.glide(dt);
+  }
+
+  private flyPlane(dt: number) {
+    const input = this.input;
+    const hands = this.drop === null && this.phase !== "done";
+    const throttle = hands ? input.throttle : 0;
+    let steer = hands ? input.steer : 0;
+    if (this.grounded) {
+      if (throttle > 0) this.aSpeed = Math.min(PLANE_TOP * 0.7, this.aSpeed + 11 * dt);
+      else this.aSpeed = Math.max(0, this.aSpeed - (throttle < 0 ? 18 : 3) * dt);
+      this.aHeading = wrapAngle(this.aHeading - steer * 0.9 * Math.min(1, this.aSpeed / 8) * dt);
+      this.aBank += -this.aBank * Math.min(1, dt * 6);
+      this.aPitch += ((throttle > 0 && this.aSpeed > TAKEOFF_SPEED * 0.7 ? 0.09 : 0) - this.aPitch) * Math.min(1, dt * 4);
+      this.ax += Math.sin(this.aHeading) * this.aSpeed * dt;
+      this.az += Math.cos(this.aHeading) * this.aSpeed * dt;
+      this.ay = 0;
+      this.aVy = 0;
+      if (this.pushOut(this.ax, this.az, 2.2, this.contact)) {
+        if (this.aSpeed > 12) {
+          this.bail();
+          return;
+        }
+        this.ax = this.contact.x;
+        this.az = this.contact.z;
+        this.aSpeed *= 0.6;
+      }
+      if (this.world.constrain(this.ax, this.az, 1.5, this.spot)) {
+        this.ax = this.spot.x;
+        this.az = this.spot.z;
+        this.aSpeed *= 0.92;
+      }
+      if (throttle > 0 && this.aSpeed >= TAKEOFF_SPEED) {
+        this.grounded = false;
+        this.aVy = 3;
+        this.say("Airborne", "Hold W or Gas to climb, S or Brake to come down. Press F to jump out.", 3.4);
+      }
+    } else {
+      // Past the edge of the map the plane turns itself back toward the islands.
+      const b = this.world.bounds;
+      if (this.ax < b.x0 || this.ax > b.x1 || this.az < b.z0 || this.az > b.z1) {
+        const off = wrapAngle(Math.atan2((b.x0 + b.x1) / 2 - this.ax, (b.z0 + b.z1) / 2 - this.az) - this.aHeading);
+        steer = Math.abs(off) < 0.15 ? 0 : off > 0 ? -1 : 1;
+        if (!this.strayed) this.say("Nothing but sea out here", "Turning back toward the islands.", 2.8);
+        this.strayed = true;
+      } else {
+        this.strayed = false;
+      }
+      const want = throttle > 0 ? PLANE_TOP : throttle < 0 ? PLANE_SLOW : PLANE_CRUISE;
+      this.aSpeed += (want - this.aSpeed) * (1 - Math.exp(-dt * 0.8));
+      let climb = throttle > 0 ? 10 : throttle < 0 ? -12 : 0;
+      if (this.drop) climb = Math.max(-6, Math.min(6, (DROP_ALTITUDE - this.ay) * 0.5));
+      if (climb > 0) climb *= Math.max(0, Math.min(1, (CEILING - this.ay) / 30));
+      // Close to the ground a descent flattens out into a gentle touchdown.
+      if (climb < 0 && this.ay < 14) climb = Math.max(climb, -3 - this.ay * 0.65);
+      this.aVy += (climb - this.aVy) * (1 - Math.exp(-dt * 2));
+      this.ay = Math.min(CEILING, this.ay + this.aVy * dt);
+      this.aBank += (steer * PLANE_BANK - this.aBank) * (1 - Math.exp(-dt * 3));
+      this.aHeading = wrapAngle(this.aHeading - (this.aBank / PLANE_BANK) * 0.8 * dt);
+      this.aPitch += (Math.atan2(this.aVy, Math.max(1, this.aSpeed)) - this.aPitch) * (1 - Math.exp(-dt * 4));
+      this.ax += Math.sin(this.aHeading) * this.aSpeed * dt;
+      this.az += Math.cos(this.aHeading) * this.aSpeed * dt;
+      if (this.ay <= 0) {
+        this.ay = 0;
+        if (this.world.constrain(this.ax, this.az, 0.5, this.spot)) {
+          this.ditch();
+          return;
+        }
+        this.grounded = true;
+        this.aVy = 0;
+        this.say("Touchdown", "Brake to a stop and press F to climb out, or throttle up and go again.", 3.2);
+      } else if (this.roofHit(1.6)) {
+        this.bail();
+        return;
+      }
+      const drop = this.drop;
+      if (drop && (this.ax - drop.ex) * Math.sin(this.aHeading) + (this.az - drop.ez) * Math.cos(this.aHeading) > 0) {
+        this.jump(true);
+        return;
+      }
+    }
+    this.droneClock -= dt;
+    if (this.droneClock <= 0 && (!this.grounded || this.aSpeed > 2)) {
+      this.droneClock = 0.85;
+      this.opts.onEvent?.({ type: "prop" });
+    }
+  }
+
+  private freeFall(dt: number) {
+    const input = this.input;
+    const throttle = input.throttle;
+    const steer = input.steer;
+    this.aVy += (-FALL_SPEED - this.aVy) * (1 - Math.exp(-dt * 0.8));
+    const want = throttle > 0 ? 24 : throttle < 0 ? 3 : 11;
+    this.aSpeed += (want - this.aSpeed) * (1 - Math.exp(-dt * 1.1));
+    this.aBank += (steer * 0.5 - this.aBank) * (1 - Math.exp(-dt * 4));
+    this.aPitch += ((throttle > 0 ? 0.3 : throttle < 0 ? -0.25 : 0) - this.aPitch) * (1 - Math.exp(-dt * 3));
+    this.aHeading = wrapAngle(this.aHeading - steer * 1.7 * dt);
+    this.ax += Math.sin(this.aHeading) * this.aSpeed * dt;
+    this.az += Math.cos(this.aHeading) * this.aSpeed * dt;
+    this.ay += this.aVy * dt;
+    this.clearRoofs(dt, false);
+    const key = input.fireHeld || input.boostHeld;
+    const pulled = key && !this.airKey;
+    this.airKey = key;
+    if (pulled) this.openChute(false);
+    if (this.air === "fall" && this.ay <= CHUTE_AUTO) this.openChute(true);
+  }
+
+  private glide(dt: number) {
+    const input = this.input;
+    const throttle = input.throttle;
+    const steer = input.steer;
+    this.chuteOpen = Math.min(1, this.chuteOpen + dt * 1.8);
+    const sink = throttle > 0 ? -9 : throttle < 0 ? -2.6 : -5.2;
+    this.aVy += (sink - this.aVy) * (1 - Math.exp(-dt * 3));
+    const want = throttle > 0 ? 14 : throttle < 0 ? 3.5 : 8.5;
+    this.aSpeed += (want - this.aSpeed) * (1 - Math.exp(-dt * 1.6));
+    this.aBank += (steer * 0.4 - this.aBank) * (1 - Math.exp(-dt * 3));
+    this.aPitch += -this.aPitch * (1 - Math.exp(-dt * 3));
+    this.aHeading = wrapAngle(this.aHeading - (this.aBank / 0.4) * 1.25 * dt);
+    this.ax += Math.sin(this.aHeading) * this.aSpeed * dt;
+    this.az += Math.cos(this.aHeading) * this.aSpeed * dt;
+    // Over water the wind carries the canopy to the nearest shore, fast enough to make it in time.
+    if (this.ay < 90 && this.world.constrain(this.ax, this.az, 3, this.spot)) {
+      const dx = this.spot.x - this.ax;
+      const dz = this.spot.z - this.az;
+      const d = Math.hypot(dx, dz);
+      const left = this.ay / Math.max(2, -this.aVy);
+      const step = Math.min(d, Math.min(34, Math.max(6, (d / Math.max(0.5, left)) * 1.4)) * dt);
+      if (d > 1e-4) {
+        this.ax += (dx / d) * step;
+        this.az += (dz / d) * step;
+      }
+    }
+    this.ay += this.aVy * dt;
+    this.clearRoofs(dt, false);
+    if (this.ay <= 0) {
+      this.ay = 0;
+      this.land();
+    }
+  }
+
+  /**
+   * Keeps a falling or gliding player out of buildings: one coming down over a roof is carried off its
+   * nearest edge, and one below roof height slides down the wall. `hard` skips the gentle part.
+   */
+  private clearRoofs(dt: number, hard: boolean) {
+    const list = this.chunks.blockBuildings(Math.floor(this.ax / PITCH), Math.floor(this.az / PITCH));
+    if (!list) return;
+    const warning = Math.max(14, -this.aVy * 1.2);
+    for (const b of list) {
+      const over = this.ay - b.h;
+      if (over > warning) continue;
+      const mx = b.hw + ROOF_PAD - Math.abs(this.ax - b.x);
+      const mz = b.hd + ROOF_PAD - Math.abs(this.az - b.z);
+      if (mx <= 0 || mz <= 0) continue;
+      const step = hard || over <= 0.5 ? Infinity : 11 * dt;
+      if (mx < mz) this.ax += (this.ax >= b.x ? 1 : -1) * Math.min(mx, step);
+      else this.az += (this.az >= b.z ? 1 : -1) * Math.min(mz, step);
+    }
+  }
+
+  /** True when the plane is inside a building's footprint (grown by `pad`) below its roof. */
+  private roofHit(pad: number) {
+    const list = this.chunks.blockBuildings(Math.floor(this.ax / PITCH), Math.floor(this.az / PITCH));
+    if (!list) return false;
+    for (const b of list) {
+      if (this.ay < b.h + 1 && Math.abs(this.ax - b.x) < b.hw + pad && Math.abs(this.az - b.z) < b.hd + pad) return true;
+    }
+    return false;
+  }
+
+  /** Once a frame: the pilotless plane flying off after a jump, the propeller, lamps and wind socks. */
+  private tickFlight(dt: number, time: number) {
+    const craft = this.craft;
+    if (craft.ghost > 0) {
+      craft.ghost -= dt;
+      craft.heading = wrapAngle(craft.heading - 0.22 * dt);
+      craft.bank += (0.3 - craft.bank) * Math.min(1, dt * 1.5);
+      craft.pitch += (0.1 - craft.pitch) * Math.min(1, dt * 1.5);
+      craft.x += Math.sin(craft.heading) * craft.speed * dt;
+      craft.z += Math.cos(craft.heading) * craft.speed * dt;
+      craft.y += 5 * dt;
+      if (craft.ghost <= 0) this.stowCraft();
+    }
+    const manned = this.air === "plane";
+    const power = !craft.out ? 0 : craft.ghost > 0 || (manned && !this.grounded) ? 1 : manned ? 0.35 + 0.65 * Math.min(1, this.aSpeed / TAKEOFF_SPEED) : 0;
+    this.aircraft.update(dt, time, power);
+  }
+
+  /** Runs after `placeActors`: poses the plane, the canopy, and the character while they are in the air. */
+  private placeFlight() {
+    const craft = this.craft;
+    const calm = this.reducedMotion ? 0.4 : 1;
+    if (this.air === "plane") {
+      craft.x = this.ax;
+      craft.y = this.ay;
+      craft.z = this.az;
+      craft.heading = this.aHeading;
+      craft.pitch = this.aPitch;
+      craft.bank = this.aBank;
+    }
+    if (craft.out) this.aircraft.placeCraft(craft.x, craft.y, craft.z, craft.heading, craft.pitch * calm, craft.bank * calm);
+    const c = this.character;
+    // Heading first, then the tilt, while the character is in the air; the default order everywhere else.
+    const order = !this.showroom && (this.air === "fall" || this.air === "chute") ? "YXZ" : "XYZ";
+    if (c.group.rotation.order !== order) c.group.rotation.order = order;
+    if (this.air === "none" || this.showroom) return;
+    if (this.air === "plane") {
+      c.group.visible = false;
+      return;
+    }
+    c.group.visible = true;
+    c.setShadow(false);
+    if (this.air === "fall") {
+      // Belly to the ground, arms out ahead; the feet trail behind the point that is simulated.
+      const tilt = Math.min(1, this.airClock * 2.5) * (1.25 + this.aPitch * calm);
+      c.group.position.set(this.ax - Math.sin(this.aHeading) * 0.8, this.ay, this.az - Math.cos(this.aHeading) * 0.8);
+      c.group.rotation.set(tilt, this.aHeading, this.aBank * calm);
+      this.aircraft.hideChute();
+    } else {
+      const bank = this.aBank * 0.7 * calm;
+      c.group.position.set(this.ax, this.ay, this.az);
+      c.group.rotation.set(0.1, this.aHeading, bank);
+      this.aircraft.placeChute(this.ax, this.ay, this.az, this.aHeading, bank, this.chuteOpen);
+    }
+    c.animate("cheer", 0, true);
+  }
+
+  /** Runs after the weather has set the fog: from the air it thins out so the ground stays in sight, and the lamps follow the sky. */
+  private airSky() {
+    const fog = this.scene.fog;
+    if (fog instanceof Fog && this.flying && this.ay > 1) {
+      const near = fog.near;
+      fog.far = Math.hypot(fog.far, this.ay);
+      fog.near = Math.min(fog.far * 0.7, near + this.ay * 0.6);
+    }
+    if (this.lampsOn !== this.lightsOn) {
+      this.lampsOn = this.lightsOn;
+      this.aircraft.setLights(this.lightsOn);
+    }
+  }
+
+  /** The chase camera in the air: it pulls back and looks down more the higher the player is. */
+  private airCamera(dt: number, snap: boolean) {
+    const heading = this.aHeading;
+    const follow = snap ? 1 : 1 - Math.exp(-dt * (this.air === "plane" ? 2.4 : 3.2));
+    this.camHeading = wrapAngle(this.camHeading + wrapAngle(heading - this.camHeading) * follow);
+    const high = Math.min(1, this.ay / 140);
+    let wantDistance: number;
+    let wantHeight: number;
+    let wantDrop: number;
+    if (this.air === "plane") {
+      wantDistance = (this.portrait ? 17 : 13) + high * 13;
+      wantHeight = 4.4 + high * 15;
+      wantDrop = 1.6 - high * 9;
+    } else if (this.air === "fall") {
+      wantDistance = this.portrait ? 12 : 9.5;
+      wantHeight = 8;
+      wantDrop = -7;
+    } else {
+      wantDistance = this.portrait ? 15 : 12;
+      wantHeight = 5.5 + high * 3;
+      wantDrop = 2 - high * 7;
+    }
+    const ease = snap ? 1 : 1 - Math.exp(-dt * 2.5);
+    this.camDistance += (wantDistance - this.camDistance) * ease;
+    this.camHeight += (wantHeight - this.camHeight) * ease;
+    this.camDrop += (wantDrop - this.camDrop) * ease;
+    let distance = this.camDistance;
+    const sx = Math.sin(this.camHeading);
+    const sz = Math.cos(this.camHeading);
+    let cy = Math.max(1.4, this.ay + this.camHeight);
+    // Among the buildings the camera closes in rather than letting one swallow it.
+    if (this.ay < 70) for (let tries = 0; tries < 4 && this.insideBuilding(this.ax - sx * distance, this.az - sz * distance, cy); tries += 1) distance *= 0.62;
+    let cx = this.ax - sx * distance;
+    let cz = this.az - sz * distance;
+    if (this.shake > 0.01) {
+      const t = this.time.value * 60;
+      cx += Math.sin(t * 1.3) * this.shake * 0.5;
+      cy += Math.cos(t * 1.7) * this.shake * 0.35;
+      cz += Math.sin(t * 1.1 + 2) * this.shake * 0.5;
+      this.shake *= Math.exp(-dt * 6);
+    }
+    this.camera.position.set(cx, cy, cz);
+    this.look.set(this.ax + Math.sin(heading) * 5, this.ay + this.camDrop, this.az + Math.cos(heading) * 5);
+    this.camera.lookAt(this.look);
+  }
+
   /* ---------------- camera, picking, HUD ---------------- */
 
   private placeCamera(dt: number, snap: boolean) {
+    if (this.flying) {
+      this.airCamera(dt, snap);
+      return;
+    }
     const heading = this.pHeading;
     const follow = snap ? 1 : 1 - Math.exp(-dt * (this.onFoot ? 4.5 : 3.6));
     this.camHeading = wrapAngle(this.camHeading + wrapAngle(heading - this.camHeading) * follow);
@@ -1413,14 +2316,15 @@ export class GameEngine {
     }
     const dx = target.x - this.px;
     const dz = target.z - this.pz;
-    arrow.visible = Math.hypot(dx, dz) > 8;
-    arrow.position.set(this.px, (this.onFoot ? 2.5 : this.vehicle.roof + 2.6) + (this.reducedMotion ? 0 : Math.sin(time * 5) * 0.15), this.pz);
+    arrow.visible = Math.hypot(dx, dz) > 8 && this.air !== "plane";
+    arrow.position.set(this.px, (this.flying ? this.ay + 3.4 : this.onFoot ? 2.5 : this.vehicle.roof + 2.6) + (this.reducedMotion ? 0 : Math.sin(time * 5) * 0.15), this.pz);
     arrow.scale.setScalar(this.onFoot ? 0.5 : 1);
     arrow.rotation.y = Math.atan2(dx, dz);
   }
 
   /** The gate while roaming, the nearest remaining stack during a mission. */
   private target(): { x: number; z: number } | null {
+    if (this.flying && this.landing) return this.landing;
     if (this.phase === "roam") return this.job ?? this.pickups.gateAt;
     if (this.phase !== "mission") return null;
     let best: Stack | null = null;
@@ -1449,6 +2353,10 @@ export class GameEngine {
   }
 
   private findNearby(time: number) {
+    if (this.air !== "none") {
+      this.nearby = null;
+      return;
+    }
     const x = this.px;
     const z = this.pz;
     const heading = this.pHeading;
@@ -1517,7 +2425,20 @@ export class GameEngine {
       const name = entry ? (entry.kind === "repo" ? entry.name.slice(0, entry.name.indexOf("/")) : entry.name) : "";
       if (LOGIN.test(name)) login = name;
     }
-    this.talk = { id: best * 1000 + walker.bx * 7 + walker.bz, line: SMALL_TALK[(best * 5 + walker.bx + walker.bz * 3) % SMALL_TALK.length], login };
+    const line = smallTalk(
+      {
+        place: region?.source.title ?? null,
+        country: region?.source.kind === "users" ? region.source.id : null,
+        weather: this.weather.label,
+        night: this.weather.dark > 0.6,
+        wet: this.weather.wet > 0.3,
+        event: this.event.id === "none" ? null : this.event.title,
+        level: this.save.level.title,
+        headline: this.headline,
+      },
+      best * 5 + walker.bx + walker.bz * 3,
+    );
+    this.talk = { id: best * 1000 + walker.bx * 7 + walker.bz, line, login };
   }
 
   private pick(clientX: number, clientY: number) {
@@ -1568,6 +2489,9 @@ export class GameEngine {
     const x = this.px;
     const z = this.pz;
     const region = this.world.regionAt(x, z);
+    const card = this.card;
+    const site = this.site;
+    const slow = this.onFoot || Math.abs(this.speed) < 4;
     this.opts.onHud({
       phase: this.phase,
       paused: this.paused,
@@ -1586,7 +2510,7 @@ export class GameEngine {
       boost: this.boost,
       boosting: this.boostTimer > 0,
       speed: Math.round(Math.abs(this.onFoot ? this.fSpeed : this.speed) * 3.6),
-      monthStates: this.monthStates.slice(),
+      monthStates: this.hudMonthStates(),
       x,
       z,
       heading: this.pHeading,
@@ -1594,21 +2518,436 @@ export class GameEngine {
       targetZ: target?.z ?? z,
       targetDistance: target ? Math.round(Math.hypot(target.x - x, target.z - z)) : 0,
       toast: this.toast,
-      nearby: this.info(this.pinned ?? this.nearby),
+      nearby: this.info(card),
       talk: this.talk,
       loading: this.chunks.waitingOn,
       weather: this.weather.label,
       weatherMode: this.weatherMode,
       dayTime: this.dayTime,
       coins: this.save.get().coins,
-      level: this.save.level,
+      level: this.hudLevelInfo(),
       health: Math.max(0, this.health),
       charge: this.charge,
       bugs: this.combat.near(x, z, 40),
       heat: this.heat,
-      buffs: Array.from(this.buffs, ([id, left]) => ({ id, left: Math.ceil(left) })),
-      stall: this.nearStall ? { id: this.nearStall.id, kind: this.nearStall.kind, name: this.nearStall.name } : null,
+      buffs: this.hudBuffList(),
+      stall: this.hudStallInfo(),
+      ...this.flightHud(),
       job: this.job ? { title: this.job.title, sub: this.job.sub, reward: this.job.reward, distance: Math.round(Math.hypot(this.job.x - x, this.job.z - z)), timeLeft: Math.max(0, Math.ceil(this.job.timeLeft)) } : null,
+      door: !card && !site && slow && this.air === "none" && !(this.onFoot && this.nearStall) ? this.doorName(this.nearby) : null,
+      ring: site === "ring",
+      fountain: this.onFoot && this.nearFountain ? { cost: WISH_COST, wait: Math.ceil(this.wishCooldown) } : null,
+      boxing: this.boxingHud(),
     });
+  }
+
+  /*
+   * The HUD is sent ten times a second. These parts of it are rebuilt only when they change, so a quiet
+   * frame allocates nothing for them and React sees the same references.
+   */
+  private hudMonths: MonthState[] = [];
+  private hudBuffs: HudState["buffs"] = [];
+  private hudLevel: { xp: number; info: LevelInfo } | null = null;
+  private hudStall: StallInfo | null = null;
+
+  private hudMonthStates() {
+    const now = this.monthStates;
+    const sent = this.hudMonths;
+    for (let i = 0; i < now.length; i += 1) {
+      if (sent[i] !== now[i]) return (this.hudMonths = now.slice());
+    }
+    return sent;
+  }
+
+  private hudBuffList() {
+    const sent = this.hudBuffs;
+    let same = sent.length === this.buffs.size;
+    let i = 0;
+    if (same) {
+      for (const [id, left] of this.buffs) {
+        const was = sent[i];
+        i += 1;
+        if (was.id === id && was.left === Math.ceil(left)) continue;
+        same = false;
+        break;
+      }
+    }
+    return same ? sent : (this.hudBuffs = Array.from(this.buffs, ([id, left]) => ({ id, left: Math.ceil(left) })));
+  }
+
+  private hudLevelInfo() {
+    const xp = this.save.get().xp;
+    if (!this.hudLevel || this.hudLevel.xp !== xp) this.hudLevel = { xp, info: this.save.level };
+    return this.hudLevel.info;
+  }
+
+  private hudStallInfo() {
+    const stall = this.nearStall;
+    if (!stall) return (this.hudStall = null);
+    if (this.hudStall?.id !== stall.id) this.hudStall = { id: stall.id, kind: stall.kind, name: stall.name };
+    return this.hudStall;
+  }
+
+  /** The building whose card is showing: the clicked one, or the nearest when cards show by themselves. */
+  private get card(): Building | null {
+    return this.pinned ?? (getSettings().autoCards ? this.nearby : null);
+  }
+
+  /** What E does on foot while no card is open: the ring or the fountain beside the player. */
+  private get site(): "ring" | "fountain" | null {
+    if (!this.onFoot || this.air !== "none" || this.card) return null;
+    if (this.nearRing) return "ring";
+    return this.nearFountain && !this.nearby ? "fountain" : null;
+  }
+
+  private doorName(b: Building | null): string | null {
+    if (!b || (!b.entry && b.special !== "news")) return null;
+    if (!b.entry) return "GitHub Today";
+    return b.entry.kind === "repo" ? b.entry.name.slice(b.entry.name.indexOf("/") + 1) : b.entry.name;
+  }
+
+  /** Rings and fountains are solid: keeps the car (or the walker) out of their circles. */
+  private clearSites(onFoot: boolean) {
+    for (const ring of this.rings.rings) this.shove(ring, onFoot);
+    for (const fountain of this.fountains.fountains) this.shove(fountain, onFoot);
+    // Planes standing on the ground: the one on each threshold, and the one the player climbed out of.
+    const craft = this.craft;
+    if (craft.out && craft.ghost <= 0) this.shovePlane(craft.x, craft.z, craft.heading, onFoot);
+    for (const field of this.world.airfields) {
+      if (!(craft.out && craft.field === field.index)) this.shovePlane(field.x, field.z, field.heading, onFoot);
+    }
+  }
+
+  private readonly solid = { x: 0, z: 0, r: 0 };
+
+  /** A parked plane is a row of solid circles along its fuselage and wings. */
+  private shovePlane(x: number, z: number, heading: number, onFoot: boolean) {
+    const px = onFoot ? this.fx : this.x;
+    const pz = onFoot ? this.fz : this.z;
+    if (Math.abs(px - x) > 9 || Math.abs(pz - z) > 9) return;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    const solid = this.solid;
+    for (const [side, along, r] of PLANE_SOLIDS) {
+      solid.x = x + sin * along + cos * side;
+      solid.z = z + cos * along - sin * side;
+      solid.r = r;
+      this.shove(solid, onFoot);
+    }
+  }
+
+  private shove(site: { x: number; z: number; r: number }, onFoot: boolean) {
+    const dx = (onFoot ? this.fx : this.x) - site.x;
+    const dz = (onFoot ? this.fz : this.z) - site.z;
+    const d = Math.hypot(dx, dz);
+    const reach = site.r + (onFoot ? FOOT_RADIUS : this.spec.radius);
+    if (d >= reach) return;
+    const nx = d < 1e-4 ? 1 : dx / d;
+    const nz = d < 1e-4 ? 0 : dz / d;
+    if (onFoot) {
+      this.fx = site.x + nx * reach;
+      this.fz = site.z + nz * reach;
+    } else {
+      this.x = site.x + nx * reach;
+      this.z = site.z + nz * reach;
+      this.speed *= 0.8;
+    }
+  }
+
+  /* ---------------- boxing ---------------- */
+
+  /** Steps into the ring beside the player. The fight itself starts with `startBout`. */
+  enterRing() {
+    if (!this.live() || !this.onFoot || this.air !== "none") return;
+    const ring = this.nearRing;
+    if (!ring) return;
+    if (this.phase !== "roam") {
+      this.say("Not right now", this.phase === "mission" ? "Finish the month loop first. The ring will wait." : "The year is done.", 2.4);
+      return;
+    }
+    const tier = Math.min(BOX_TIERS.length - 1, this.save.get().boxing.rank);
+    this.inRing = { ring, bout: null, tier, settled: false, prize: 0 };
+    this.setRival(tier);
+    this.character.setArmed(false);
+    this.pickups.arrow.visible = false;
+    this.talk = null;
+    this.pinned = null;
+    this.toast = null;
+    this.fSpeed = 0;
+    this.shake = 0;
+    this.resetBoxInput();
+    this.opts.onEvent?.({ type: "door" });
+    this.emitHud();
+  }
+
+  /** Pays the entry fee and rings the bell on a bout at rank `tier`. Returns why not, or null when the bout is on. */
+  startBout(tier: number): string | null {
+    const box = this.inRing;
+    if (!box || !this.awake()) return "You are not in a ring.";
+    if (box.bout && box.bout.phase !== "over") return "A bout is already on.";
+    const index = Number.isFinite(tier) ? Math.max(0, Math.min(BOX_TIERS.length - 1, Math.floor(tier))) : 0;
+    const spec = BOX_TIERS[index];
+    const refuse = (reason: string) => {
+      this.say("No bout yet", reason, 2.6);
+      this.emitHud();
+      return reason;
+    };
+    if (index > this.save.get().boxing.rank) return refuse(`Beat the ${BOX_TIERS[index - 1].name} first.`);
+    if (!this.save.spend(spec.fee)) return refuse(`The entry fee is ${spec.fee} coins. Commits and street work pay.`);
+    box.tier = index;
+    box.bout = createBout(index);
+    box.settled = false;
+    box.prize = 0;
+    this.setRival(index);
+    this.toast = null;
+    this.resetBoxInput();
+    this.emitHud();
+    return null;
+  }
+
+  /** Steps out of the ring. Walking out of a bout that is still on forfeits it. */
+  leaveRing() {
+    const box = this.inRing;
+    if (!box || this.disposed) return;
+    const bout = box.bout;
+    if (bout && bout.phase !== "over") {
+      this.save.recordBout(bout.tier, false);
+      this.say("Bout forfeited", "The entry fee stays with the house.", 2.6);
+    }
+    this.inRing = null;
+    if (this.rival) this.rival.group.visible = false;
+    this.character.setArmed(this.onFoot);
+    this.shake = 0;
+    this.resetBoxInput();
+    this.placeActors(0);
+    this.placeCamera(1, true);
+    if (this.paused && !this.showroom) this.renderer.render(this.scene, this.camera);
+    this.emitHud();
+  }
+
+  /** A punch or a dodge from an on-screen button. The keyboard is read in `boxStep`. */
+  boxAct(move: BoxMove | "left" | "right") {
+    if (!this.inRing?.bout || !this.awake()) return;
+    if (move === "left" || move === "right") this.boxTouch.dodge = move === "left" ? -1 : 1;
+    else this.boxTouch.punch = move;
+  }
+
+  /** The on-screen guard button: true while it is held. */
+  setBoxGuard(down: boolean) {
+    this.boxTouch.block = down;
+  }
+
+  private resetBoxInput() {
+    this.input.reset();
+    this.boxTouch.punch = null;
+    this.boxTouch.dodge = 0;
+    this.boxTouch.block = false;
+    this.boxHeld.jab = false;
+    this.boxHeld.hook = false;
+    this.boxHeld.dodge = 0;
+  }
+
+  /** The other boxer's model, rebuilt when the rank changes. */
+  private setRival(tier: number) {
+    if (this.rival && this.rivalTier === tier) {
+      this.rival.group.visible = true;
+      return;
+    }
+    if (this.rival) {
+      this.scene.remove(this.rival.group);
+      this.rival.dispose();
+    }
+    this.rival = createCharacter(rivalLook(tier));
+    this.rival.setArmed(false);
+    this.rivalTier = tier;
+    this.scene.add(this.rival.group);
+  }
+
+  /** One frame in the ring: the street stands still, the camera frames the canvas, the bout is simulated. */
+  private boxFrame(dt: number) {
+    const box = this.inRing;
+    if (!box) return;
+    this.runTime += dt;
+    const steps = Math.ceil(dt / 0.04);
+    const stepDt = dt / steps;
+    for (let i = 0; i < steps; i += 1) {
+      this.time.value += stepDt;
+      if (box.bout) this.boxStep(box, box.bout, stepDt);
+    }
+    const bout = box.bout;
+    const time = this.time.value;
+    const still = this.reducedMotion;
+    const { x, z } = box.ring;
+    poseBoxer(this.character, bout ? bout.player : this.ready, x, z, 1, time, still);
+    if (this.rival) poseBoxer(this.rival, bout ? bout.rival : this.ready, x, z, -1, time, still);
+    if (bout && bout.result === "win" && bout.player.act === "idle") this.character.animate("cheer", time * 6, still);
+
+    let cx = x - (this.portrait ? 9.2 : 6.6);
+    let cy = this.portrait ? 3.9 : 3;
+    let cz = z - 0.9;
+    if (this.shake > 0.01) {
+      const t = time * 60;
+      cx += Math.sin(t * 1.3) * this.shake * 0.4;
+      cy += Math.cos(t * 1.7) * this.shake * 0.3;
+      cz += Math.sin(t * 1.1 + 2) * this.shake * 0.4;
+      this.shake *= Math.exp(-dt * 7);
+    }
+    this.camera.position.set(cx, cy, cz);
+    this.look.set(x, 1.55, z);
+    this.camera.lookAt(this.look);
+
+    this.streamWorld(dt);
+    this.rings.update(time, this.px, this.pz, bout && bout.phase !== "over" ? box.ring : null);
+    this.weather.update(dt, time, this.camera.position);
+    this.syncSky();
+    this.ground.update(time, this.camera.position.x, this.camera.position.z);
+    this.renderer.render(this.scene, this.camera);
+
+    if (this.toast && time > this.toastUntil) this.toast = null;
+    this.hudClock += dt;
+    if (this.hudClock > 0.05) {
+      this.hudClock = 0;
+      this.emitHud();
+    }
+  }
+
+  /** Reads the keys (J or Space jab, K hook, L or S guard, A and D dodge), advances the rules and plays what happened. */
+  private boxStep(box: NonNullable<GameEngine["inRing"]>, bout: Bout, dt: number) {
+    const input = this.input;
+    const held = this.boxHeld;
+    const touch = this.boxTouch;
+    const intent = this.boxIntent;
+    const jab = input.fireHeld;
+    const hook = input.hookHeld;
+    const lean = input.steer;
+    const dodge = lean < -0.5 ? -1 : lean > 0.5 ? 1 : 0;
+    intent.punch = touch.punch ?? (hook && !held.hook ? "hook" : jab && !held.jab ? "jab" : null);
+    intent.dodge = touch.dodge !== 0 ? touch.dodge : dodge !== held.dodge ? dodge : 0;
+    intent.block = touch.block || input.guardHeld || input.throttle < 0;
+    held.jab = jab;
+    held.hook = hook;
+    held.dodge = dodge;
+    touch.punch = null;
+    touch.dodge = 0;
+
+    stepBout(bout, dt, intent, Math.random);
+    for (const event of bout.events) {
+      if (event.type === "bell") this.opts.onEvent?.({ type: "bell" });
+      else if (event.type === "block") this.opts.onEvent?.({ type: "hit" });
+      else if (event.type === "punch") {
+        this.opts.onEvent?.({ type: "punch", heavy: event.heavy });
+        if (event.onPlayer && !this.reducedMotion) this.shake = Math.max(this.shake, event.heavy ? 0.4 : 0.2);
+      } else if (event.type === "ko" && event.onPlayer) this.opts.onEvent?.({ type: "hurt" });
+    }
+    bout.events.length = 0;
+    if (bout.phase === "over" && !box.settled) this.settleBout(box, bout);
+  }
+
+  /** Books the finished bout: the record, the prize for a win, the fee back for a draw. */
+  private settleBout(box: NonNullable<GameEngine["inRing"]>, bout: Bout) {
+    box.settled = true;
+    const spec = BOX_TIERS[bout.tier];
+    const won = bout.result === "win";
+    const first = this.save.recordBout(bout.tier, won);
+    if (won) {
+      // Beating a rank for the first time pays double.
+      box.prize = spec.prize * (first ? 2 : 1);
+      this.opts.onEvent?.({ type: "fanfare" });
+      this.gain(box.prize, spec.xp);
+      this.challenge("boxing");
+    } else if (bout.result === "draw") {
+      this.save.earn(spec.fee, 0);
+    }
+  }
+
+  private boxingHud(): BoxingHud | null {
+    const box = this.inRing;
+    if (!box) return null;
+    const bout = box.bout;
+    const record = this.save.get().boxing;
+    return {
+      phase: bout ? bout.phase : "lobby",
+      tier: box.tier,
+      rank: record.rank,
+      round: bout ? bout.round : 1,
+      clock: bout ? Math.max(0, bout.clock) : 0,
+      health: bout ? bout.player.health / bout.player.maxHealth : 1,
+      stamina: bout ? bout.player.stamina / 100 : 1,
+      rivalHealth: bout ? bout.rival.health / bout.rival.maxHealth : 1,
+      rivalStamina: bout ? bout.rival.stamina / 100 : 1,
+      tell: bout ? tellOf(bout) : null,
+      open: bout !== null && bout.phase === "fight" && bout.rival.open > 0,
+      note: bout && bout.note ? { id: bout.noteId, text: bout.note } : null,
+      result: bout ? bout.result : null,
+      knockout: bout !== null && bout.ko,
+      prize: box.prize,
+      bouts: record.bouts,
+      wins: record.wins,
+    };
+  }
+
+  /* ---------------- wishing fountain ---------------- */
+
+  /** Throws a coin into the fountain beside the player. The blessing arrives when it hits the water. */
+  tossCoin() {
+    if (!this.live() || !this.onFoot || this.air !== "none" || this.phase === "done") return;
+    const fountain = this.nearFountain;
+    if (!fountain) return;
+    if (this.wishCooldown > 0 || this.fountains.busy) {
+      this.say("The water is still rippling", `Make another wish in ${Math.max(1, Math.ceil(this.wishCooldown))} seconds.`, 1.8);
+      return;
+    }
+    if (!this.save.spend(WISH_COST)) {
+      this.say("Not enough coins", `A wish costs ${WISH_COST} coins.`, 2);
+      return;
+    }
+    this.wishCooldown = WISH_COOLDOWN;
+    this.fHeading = Math.atan2(fountain.x - this.fx, fountain.z - this.fz);
+    this.fountains.toss(fountain, this.fx + Math.sin(this.fHeading) * 0.4, 1.35, this.fz + Math.cos(this.fHeading) * 0.4);
+    this.cheerTimer = 0.6;
+    this.opts.onEvent?.({ type: "coin" });
+    this.emitHud();
+  }
+
+  /** The coin has landed: a small random blessing. On average a wish pays back a little less than it costs. */
+  private bless() {
+    this.opts.onEvent?.({ type: "splash" });
+    this.cheerTimer = 1;
+    const roll = Math.random();
+    if (roll < 0.06) {
+      this.say("Jackpot!", "The fountain paid out 50 coins.", 3.2);
+      this.gain(50, 0);
+    } else if (roll < 0.26) {
+      this.buffs.set("espresso", Math.max(this.buffs.get("espresso") ?? 0, 45));
+      this.say("Blessing of speed", "Run and drive 20% faster for 45 seconds.", 2.8);
+    } else if (roll < 0.44) {
+      this.buffs.set("focus", Math.max(this.buffs.get("focus") ?? 0, 60));
+      this.say("Blessing of focus", "Double XP for a minute.", 2.8);
+    } else if (roll < 0.64) {
+      this.say("A little wisdom", "The water taught you something. Bonus XP.", 2.8);
+      this.gain(0, 25);
+    } else if (roll < 0.82) {
+      this.health = 1;
+      this.boost = 1;
+      this.say("Refreshed", "Full health and a full boost tank.", 2.8);
+    } else {
+      this.say("Lucky coin", "The fountain gave you 10 coins back.", 2.8);
+      this.gain(10, 0);
+    }
+    this.challenge("wish");
+  }
+
+  /* ---------------- daily challenges ---------------- */
+
+  /**
+   * Counts progress on today's daily challenges. Call it when the thing happens, for example
+   * `this.challenge("parachute")` on a landing. The reward is claimed from the challenges panel.
+   */
+  challenge(kind: ChallengeKind, amount = 1) {
+    if (this.disposed) return;
+    const done = this.save.progressChallenge(kind, this.today, amount);
+    if (!done) return;
+    this.opts.onEvent?.({ type: "combo", multiplier: 6 });
+    this.say("Daily challenge done", `${done.title}. Claim ${done.coins} coins from the pause menu.`, 3.6);
   }
 }

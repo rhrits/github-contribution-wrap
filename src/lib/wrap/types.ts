@@ -54,6 +54,17 @@ export type LanguageShare = {
   color: string;
 };
 
+/**
+ * Private numbers GitHub reports to a signed-in account about itself. Counts only: no repository
+ * names, no code. Present solely on a wrap its owner loaded with private activity switched on.
+ */
+export type PrivateActivity = {
+  /** Private repositories the account owns; null when GitHub did not report it. */
+  privateRepos: number | null;
+  /** Year → contributions GitHub counts in that year's calendar but keeps private. */
+  restrictedByYear: Record<string, number>;
+};
+
 export type WrapPayload = {
   user: GithubUserCard;
   /** Newest year first. */
@@ -62,6 +73,8 @@ export type WrapPayload = {
   languages: LanguageShare[];
   totalStars: number;
   fetchedAt: string;
+  /** Set when `years` include the owner's private contributions. */
+  privateActivity?: PrivateActivity;
 };
 
 export type MonthStat = {

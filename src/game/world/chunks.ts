@@ -1,11 +1,14 @@
-import { CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, RepeatWrapping, SRGBColorSpace, type WebGLRenderer } from "three";
+import { CanvasTexture, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace, type WebGLRenderer } from "three";
 import { hash2 } from "@/engine/rng";
 import { shortName } from "../city-data";
 import { BLOCK, PITCH, ROAD } from "../layout";
 import type { OssEntry } from "../types";
 import { LANGUAGE_TINT, type WorldData } from "../world-data";
 import { CHUNK_BLOCKS, CHUNK_SIZE, isPark, type Region, type WorldMap } from "../world-map";
+import { LANDMARK_NAME, createCityMaterial, createKit, landmarkOf, raise, raiseLandmark, styleOf, type LandmarkKind, type Plot, type Traits } from "./architecture";
+import { hasRing } from "./boxing";
 import { MeshBuilder, color, mixHex, type Shared } from "./common";
+import { bench, bollards, busStop, litterBin, parkedCar, paveBlock } from "./streets";
 
 export type Building = {
   id: string;
@@ -59,8 +62,12 @@ type Chunk = {
   x: number;
   z: number;
   built: boolean;
+  /** The build in progress: one block per step, so a chunk never costs a whole frame. */
+  job: Generator<void, void, void> | null;
   regions: Region[];
   meshes: Mesh[];
+  /** Street furniture, doors and rooftop extras: only drawn near the player. */
+  detail: Mesh | null;
   signs: Mesh | null;
   labels: Label[];
   page: Page | null;
@@ -72,63 +79,58 @@ type Chunk = {
 const blockKey = (bx: number, bz: number) => bx * 65536 + bz;
 const chunkKey = (cx: number, cz: number) => cx * 65536 + cz;
 
-/** 4×4 window cells; `lit` picks which panes glow. The first cell's corner stays plain for roofs and doors. */
-function windowTextures(dark: boolean, seed: number) {
-  const make = (emissive: boolean) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.fillStyle = emissive ? "#000000" : "#ffffff";
-      ctx.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < 16; i += 1) {
-        const lit = hash2(i * 13 + 5, seed % 977) < (dark ? 0.3 : 0.16);
-        const x = (i % 4) * 32 + 9;
-        const y = Math.floor(i / 4) * 32 + 7;
-        if (emissive) ctx.fillStyle = lit ? "#ffd58a" : "#000000";
-        else if (dark) ctx.fillStyle = lit ? "#ffe9a8" : "#3a4160";
-        else ctx.fillStyle = lit ? "#fff2c2" : i % 3 === 0 ? "#93a3c4" : "#7f8fb3";
-        ctx.fillRect(x, y, 15, 19);
-        if (!emissive) {
-          ctx.fillStyle = dark ? "rgba(0,0,0,0.25)" : "rgba(255,255,255,0.35)";
-          ctx.fillRect(x, y + 9, 15, 1.5);
-          ctx.fillRect(x + 7, y, 1.5, 19);
-        }
-      }
-    }
-    const texture = new CanvasTexture(canvas);
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = RepeatWrapping;
-    texture.colorSpace = SRGBColorSpace;
-    return texture;
-  };
-  return { map: make(false), emissive: dark ? make(true) : null };
-}
-
 /**
- * Streams the city around the player. The world is cut into chunks of 3×3 blocks; a chunk's buildings are one
- * merged mesh, its name signs a second one that samples a pooled atlas page. Chunks are built one per frame
- * once their region's shard has arrived, and disposed when the player leaves.
+ * Streams the city around the player. The world is cut into chunks of 3×3 blocks. A chunk is at most four
+ * draw calls: its buildings (in the architecture of its island), the small things that only show nearby
+ * (street furniture, doors, rooftops), its billboards, and its name signs on a pooled atlas page.
+ * Chunks are built nearest first, a block at a time inside a per-frame time budget, once their region's
+ * shard has arrived, and disposed when the player leaves.
  */
-export function createChunks(shared: Shared, world: WorldMap, data: WorldData, renderer: WebGLRenderer, radius: number) {
-  const { palette, fonts, tier, seed } = shared;
+export function createChunks(shared: Shared, world: WorldMap, data: WorldData, renderer: WebGLRenderer, reach: number) {
+  const { palette, fonts, tier } = shared;
+  const rich = tier !== "low";
   const group = new Group();
   const chunks = new Map<number, Chunk>();
   const byBlock = new Map<number, Building[]>();
-  const paperWall = palette.dark ? "#4b4658" : "#f3ecdd";
   const white = new Color(1, 1, 1);
   const ink = color("#1f1a2e");
   const grass = mixHex(palette.dark ? "#2f5d3a" : "#8fc47a", palette.bg, 0.25);
   const slab = color(palette.dark ? "#f3ecdd" : "#1f1a2e");
   const doorTint: Record<OssEntry["kind"], Color> = { repo: color(palette.accents[0]), user: color(palette.accents[1]), org: color(palette.accents[3]) };
 
-  const windows = windowTextures(palette.dark, seed);
-  const wallMaterial = new MeshLambertMaterial({ map: windows.map, vertexColors: true });
-  if (windows.emissive) {
-    wallMaterial.emissiveMap = windows.emissive;
-    wallMaterial.emissive = new Color("#ffcf8a");
-    wallMaterial.emissiveIntensity = 0.6;
+  const city = createCityMaterial(shared, renderer.capabilities.getMaxAnisotropy());
+  const wallMaterial = city.material;
+  const kit = createKit(palette);
+  const tints = new Map<string, Color>();
+  const tintOf = (hex: string) => {
+    let tint = tints.get(hex);
+    if (!tint) {
+      tint = color(hex);
+      tints.set(hex, tint);
+    }
+    return tint;
+  };
+  const traits: Traits = { style: "tech", tint: white, noise: 0, noise2: 0, house: false, org: false, rich };
+
+  // One landmark per island, on the park nearest its middle that has no boxing ring.
+  const landmarks = new Map<number, LandmarkKind>();
+  for (const island of world.islands) {
+    let best = -1;
+    let bestD = Infinity;
+    for (let lz = 0; lz < island.h; lz += 1) {
+      for (let lx = 0; lx < island.w; lx += 1) {
+        const bx = island.bx0 + lx;
+        const bz = island.bz0 + lz;
+        const region = island.grid[lz * island.w + lx] >= 0 ? world.regions[island.grid[lz * island.w + lx]] : null;
+        if (!region || !isPark(bx, bz) || (region.plaza.bx === bx && region.plaza.bz === bz) || hasRing(world, bx, bz)) continue;
+        const d = (lx - (island.w - 1) / 2) ** 2 + (lz - (island.h - 1) / 2) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = blockKey(bx, bz);
+        }
+      }
+    }
+    if (best >= 0) landmarks.set(best, landmarkOf(island.id));
   }
 
   // Sign atlas pages: one scratch canvas, uploaded into whichever pooled texture is being (re)drawn.
@@ -176,15 +178,19 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
       ctx.fillRect(x + 3, y + 3, CELL_W - 6, CELL_H - 6);
       ctx.fillStyle = text;
       let content = label.text;
-      let size = 24;
       const display = label.kind === "district" || label.kind === "news";
       const family = display ? fonts.sticker : fonts.mono;
-      const fits = () => {
-        ctx.font = `${display ? "400" : "700"} ${size}px ${family}, ui-monospace, monospace`;
-        return ctx.measureText(content).width <= CELL_W - 16;
-      };
-      while (!fits() && size > 14) size -= 1;
-      while (!fits() && content.length > 4) content = `${content.slice(0, -2)}…`;
+      const font = (size: number) => `${display ? "400" : "700"} ${size}px ${family}, ui-monospace, monospace`;
+      // Measured once at full size: the type shrinks to fit, and past the smallest size the text is cut.
+      const room = CELL_W - 16;
+      ctx.font = font(24);
+      const width = ctx.measureText(content).width;
+      if (width > room) {
+        const size = Math.max(14, Math.floor((24 * room) / width));
+        ctx.font = font(size);
+        const shrunk = (width * size) / 24;
+        if (shrunk > room) content = `${content.slice(0, Math.max(4, Math.floor((content.length * room) / shrunk) - 1))}…`;
+      }
       ctx.fillText(content, x + CELL_W / 2, y + CELL_H / 2 + 1);
     });
     page.texture.needsUpdate = true;
@@ -252,13 +258,15 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
 
   const treeEvery = tier === "low" ? 2 : 3;
 
-  const build = (chunk: Chunk) => {
+  /** Builds a chunk in steps: each `next()` does one block, and the last one turns the result into meshes. */
+  const build = function* (chunk: Chunk): Generator<void, void, void> {
     const walls = new MeshBuilder();
+    const detail = new MeshBuilder();
     const signs = new MeshBuilder();
     const boards = new MeshBuilder();
     const labels: Label[] = [];
 
-    const addSigns = (b: Building, label: Label, maxWidth: number, centreY: number) => {
+    const addSigns = (b: Building, label: Label, maxWidth: number, centreY: number, top = b.h) => {
       if (labels.length >= MAX_LABELS) return;
       const uv = cellUv(labels.length);
       labels.push(label);
@@ -272,7 +280,7 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
         const w = Math.min(width * 0.94, maxWidth);
         if (w < 5) continue;
         const h = (w * CELL_H) / CELL_W;
-        const y = Math.max(h / 2 + 3.4, Math.min(centreY, b.h - h / 2 - 0.3));
+        const y = Math.max(h / 2 + 3.4, Math.min(centreY, top - h / 2 - 0.3));
         signs.wall(b.x + nx * (b.hw + 0.16), y, b.z + nz * (b.hd + 0.16), nx, nz, w, h, uv, white);
       }
     };
@@ -286,8 +294,8 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
       ];
       for (const [nx, nz, width] of faces) {
         if (width < 5) continue;
-        walls.wall(b.x + nx * (b.hw + 0.06), 1.6, b.z + nz * (b.hd + 0.06), nx, nz, 2.6, 3.2, null, tint);
-        walls.wall(b.x + nx * (b.hw + 0.1), 1.4, b.z + nz * (b.hd + 0.1), nx, nz, 1.8, 2.8, null, ink);
+        detail.wall(b.x + nx * (b.hw + 0.06), 1.6, b.z + nz * (b.hd + 0.06), nx, nz, 2.6, 3.2, null, tint);
+        detail.wall(b.x + nx * (b.hw + 0.1), 1.4, b.z + nz * (b.hd + 0.1), nx, nz, 1.8, 2.8, null, ink);
       }
     };
 
@@ -303,12 +311,23 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
     };
 
     const tree = (x: number, z: number, s: number, pine: boolean) => chunk.trees.push(x, z, s, pine ? 1 : 0);
+    /** Something solid that is not a building: a parked car, a shelter, part of a landmark. */
+    const solid = (plot: Plot, id: string, region: number, bx: number, bz: number) => register({ id, entry: null, special: null, region, index: -1, ...plot }, bx, bz);
 
     for (let dz = 0; dz < CHUNK_BLOCKS; dz += 1) {
       for (let dx = 0; dx < CHUNK_BLOCKS; dx += 1) {
+        if (dx || dz) yield;
         const bx = chunk.cx * CHUNK_BLOCKS + dx;
         const bz = chunk.cz * CHUNK_BLOCKS + dz;
-        if (!world.islandOfBlock(bx, bz)) continue;
+        const island = world.islandOfBlock(bx, bz);
+        if (!island) continue;
+        const style = styleOf(island.id);
+        paveBlock(kit, detail, bx, bz, {
+          rich,
+          signal: hash2(bx * 7 + 3, bz * 11 + 5) < (rich ? 0.3 : 0.16),
+          west: world.islandOfBlock(bx - 1, bz) === island,
+          north: world.islandOfBlock(bx, bz - 1) === island,
+        });
         const region = world.regionOfBlock(bx, bz);
         const x0 = bx * PITCH + ROAD;
         const z0 = bz * PITCH + ROAD;
@@ -316,13 +335,15 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
         const mz = z0 + BLOCK / 2;
         const rnd = (n: number) => hash2(bx * 31 + n, bz * 17 + 3);
         const park = isPark(bx, bz);
-        const scatter = (count: number, pines: number) => {
+        // The positions are mirrored in stalls.ts (`underTree`): keep the two in step.
+        const scatter = (count: number, pines: number, clear: Plot[] | null = null) => {
           let placed = 0;
           for (let n = 0; placed < count && n < count * 4; n += 1) {
             const tx = (rnd(n * 2 + 40) - 0.5) * (BLOCK - 6);
             const tz = (rnd(n * 2 + 41) - 0.5) * (BLOCK - 6);
             // Keep the cross paths and whatever stands in the middle clear.
             if (Math.abs(tx) < 3.5 || Math.abs(tz) < 3.5 || (tz < -5 && tz > -13 && Math.abs(tx) < 11)) continue;
+            if (clear && clear.some((plot) => Math.abs(mx + tx - plot.x) < plot.hw + 2 && Math.abs(mz + tz - plot.z) < plot.hd + 2)) continue;
             tree(mx + tx, mz + tz, 1 + rnd(n + 80) * 0.7, rnd(n + 120) < pines);
             placed += 1;
           }
@@ -335,6 +356,12 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
         }
 
         if (bx === region.plaza.bx && bz === region.plaza.bz) {
+          if (style === "eu") {
+            walls.glow = -1;
+            walls.flat(mx, mz, BLOCK / 2 - 0.5, BLOCK / 2 - 0.5, 0.03, kit.stone);
+            walls.glow = 0;
+          }
+          bollards(kit, detail, mx, mz, rich);
           const sign: Building = { id: `s${region.index}`, entry: null, special: "sign", region: region.index, index: -1, x: mx, z: mz - 9, hw: 9, hd: 0.6, h: 8.5 };
           register(sign, bx, bz);
           walls.box(sign.x, sign.z, sign.hw, sign.hd, 0, sign.h, slab, slab);
@@ -347,6 +374,20 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
           addDoors(stand, ink);
           addSigns(stand, { text: "GITHUB TODAY", kind: "news" }, 6.4, 3);
           scatter(tier === "low" ? 3 : 6, 0.2);
+          continue;
+        }
+
+        const landmark = park ? landmarks.get(blockKey(bx, bz)) : undefined;
+        if (landmark) {
+          const plots = raiseLandmark(kit, walls, landmark, mx, mz, style);
+          plots.forEach((plot, n) => solid(plot, `l${bx}_${bz}_${n}`, region.index, bx, bz));
+          // A name board on two posts by the north kerb.
+          const plaque: Building = { id: `m${bx}_${bz}`, entry: null, special: "sign", region: region.index, index: -1, x: mx, z: mz - BLOCK / 2 + 2.4, hw: 3.2, hd: 0.3, h: 5 };
+          register(plaque, bx, bz);
+          for (const sx of [-2.8, 2.8]) walls.box(mx + sx, plaque.z, 0.2, 0.2, 0, 3.3, slab, slab);
+          walls.box(mx, plaque.z, plaque.hw, plaque.hd, 3.3, plaque.h, slab, slab);
+          addSigns(plaque, { text: LANDMARK_NAME[landmark].toUpperCase(), kind: "district" }, 6.2, 4.1);
+          scatter(tier === "low" ? 5 : 9, 0.35, plots);
           continue;
         }
 
@@ -387,45 +428,16 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
           register(b, bx, bz);
 
           const tintHex = entry && entry.kind === "repo" ? (LANGUAGE_TINT[entry.lang] ?? region.source.tint) : region.source.tint;
-          const wall = mixHex(tintHex, paperWall, 0.42 + noise * 0.34).multiplyScalar(0.9 + noise2 * 0.18);
-          const top = wall.clone().multiplyScalar(0.7);
-          const win = noise2;
-          const variant = h < 13 ? 0 : Math.floor(noise * 4.99) % 4;
-          if (house && h < 13) {
-            const eave = h * 0.68;
-            walls.box(b.x, b.z, b.hw, b.hd, 0, eave, wall, top, win);
-            walls.gable(b.x, b.z, b.hw + 0.5, b.hd + 0.5, eave, h - eave, noise2 < 0.5, mixHex(tintHex, "#3a2a2a", 0.55), wall);
-            if (noise > 0.5) walls.box(b.x + b.hw * 0.45, b.z - b.hd * 0.3, 0.5, 0.5, eave, h + 0.6, top, top);
-          } else if (entry?.kind === "org" || variant === 2) {
-            const podium = Math.max(7.6, Math.min(10, h * 0.32));
-            walls.box(b.x, b.z, b.hw, b.hd, 0, podium, wall, top, win);
-            const ox = (noise2 < 0.5 ? -1 : 1) * b.hw * 0.2;
-            walls.box(b.x + ox, b.z, b.hw * 0.74, b.hd * 0.8, podium, h, wall.clone().multiplyScalar(0.94), top, win + 0.3);
-            if (entry?.kind === "org") {
-              const band = color(palette.accents[3]);
-              walls.box(b.x + ox, b.z, b.hw * 0.74 + 0.3, b.hd * 0.8 + 0.3, h - 1.4, h - 0.2, band, band);
-            }
-          } else if (variant === 1) {
-            const base = Math.max(7.6, h * 0.55);
-            walls.box(b.x, b.z, b.hw, b.hd, 0, base, wall, top, win);
-            walls.box(b.x, b.z, b.hw * 0.78, b.hd * 0.78, base, h * 0.84, wall.clone().multiplyScalar(0.95), top, win + 0.25);
-            walls.box(b.x, b.z, b.hw * 0.52, b.hd * 0.52, h * 0.84, h, wall.clone().multiplyScalar(0.9), top, win + 0.5);
-          } else if (variant === 3) {
-            walls.box(b.x, b.z, b.hw, b.hd, 0, h, wall, top, win);
-            walls.box(b.x - b.hw * 0.3, b.z + b.hd * 0.2, 0.16, 0.16, h, h + 5 + noise2 * 4, slab, slab);
-            walls.box(b.x + b.hw * 0.35, b.z - b.hd * 0.3, 1, 0.8, h, h + 1.1, top, top.clone().multiplyScalar(0.8));
-          } else {
-            walls.box(b.x, b.z, b.hw, b.hd, 0, h, wall, top, win);
-            if (h > 22) walls.box(b.x, b.z, b.hw * 0.62, b.hd * 0.62, h, h + 2.5 + noise * 3.5, wall.clone().multiplyScalar(0.9), top);
-            else if (noise2 > 0.4) {
-              // A water tank on legs and an air-conditioning unit.
-              walls.box(b.x + b.hw * 0.4, b.z + b.hd * 0.35, 0.9, 0.9, h + 0.7, h + 2.2, top, top.clone().multiplyScalar(0.8));
-              walls.box(b.x - b.hw * 0.35, b.z - b.hd * 0.3, 1.1, 0.7, h, h + 0.9, top, top.clone().multiplyScalar(0.8));
-            }
-          }
+          traits.style = style;
+          traits.tint = tintOf(tintHex);
+          traits.noise = noise;
+          traits.noise2 = noise2;
+          traits.house = house;
+          traits.org = entry?.kind === "org";
+          const facade = raise(kit, walls, detail, b, traits);
           if (entry) {
             addDoors(b, doorTint[entry.kind]);
-            addSigns(b, { text: shortName(entry), kind: entry.kind }, 13, 6.2);
+            addSigns(b, { text: shortName(entry), kind: entry.kind }, 13, 6.2, facade);
           }
         });
 
@@ -442,13 +454,33 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
           tree(x0 + 1.3, z0 + t, 0.75 + rnd(k + 18) * 0.4, false);
           tree(x0 + BLOCK - 1.3, z0 + t, 0.75 + rnd(k + 22) * 0.4, false);
         }
+        // Pavement furniture sits in the gaps the kerb trees and the stalls (stalls.ts `SLOTS`) leave free.
+        if (rnd(60) < 0.45) {
+          const paint = kit.cars[Math.floor(rnd(61) * kit.cars.length) % kit.cars.length];
+          solid(parkedCar(kit, detail, x0 + (rich ? 11.7 : 22), z0 + 1.5, true, paint, rnd(65) < 0.5 ? 1 : -1), `c${bx}_${bz}`, region.index, bx, bz);
+        }
+        if (rich) {
+          if (rnd(62) < 0.22) solid(busStop(kit, detail, x0 + 32.4, z0 + BLOCK - 1.9, 1, kit.awnings[Math.floor(rnd(66) * kit.awnings.length) % kit.awnings.length]), `t${bx}_${bz}`, region.index, bx, bz);
+          else if (rnd(63) < 0.5) {
+            bench(kit, detail, x0 + 32.2, z0 + BLOCK - 2.2, 1);
+            litterBin(kit, detail, x0 + 34.2, z0 + BLOCK - 2.2);
+          }
+          if (rnd(64) < 0.5) litterBin(kit, detail, x0 + 2.2, z0 + 11.7);
+        }
       }
     }
 
+    yield;
     if (!walls.empty) {
-      const mesh = new Mesh(walls.build(true), wallMaterial);
+      const mesh = new Mesh(walls.build(true, true), wallMaterial);
       chunk.meshes.push(mesh);
       group.add(mesh);
+    }
+    if (!detail.empty) {
+      chunk.detail = new Mesh(detail.build(true, true), wallMaterial);
+      chunk.detail.visible = false;
+      chunk.meshes.push(chunk.detail);
+      group.add(chunk.detail);
     }
     if (!boards.empty) {
       const mesh = new Mesh(boards.build(false), newsMaterial);
@@ -473,7 +505,9 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
     for (const key of chunk.blockKeys) byBlock.delete(key);
     if (chunk.page) chunk.page.owner = null;
     chunk.page = null;
+    chunk.job = null;
     chunk.meshes = [];
+    chunk.detail = null;
     chunk.signs = null;
     chunk.buildings = [];
     chunk.blockKeys = [];
@@ -495,12 +529,20 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
     return Math.hypot(Math.max(0, Math.abs(x - chunk.x) - half), Math.max(0, Math.abs(z - chunk.z) - half));
   };
 
+  /** Per-frame time for building, in milliseconds, and how far out details and readable signs go. */
+  const buildBudget = rich ? 5 : 3.5;
+  const detailRange = rich ? 150 : 100;
+  const signRange = rich ? 230 : 170;
+  /** Share of `radius` in use: the engine shrinks it when the frame rate sags. */
+  let range = 1;
   let scanClock = 0;
   let treeVersion = 0;
   let waitingOn: string | null = null;
   const keep = new Set<string>();
 
+  const centre = { x: 0, z: 0 };
   const scan = (x: number, z: number) => {
+    const radius = reach * range;
     const c0x = Math.floor((x - radius) / CHUNK_SIZE);
     const c1x = Math.floor((x + radius) / CHUNK_SIZE);
     const c0z = Math.floor((z - radius) / CHUNK_SIZE);
@@ -510,7 +552,8 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
         if (cx < 0 || cz < 0) continue;
         const key = chunkKey(cx, cz);
         if (chunks.has(key)) continue;
-        const centre = { x: (cx + 0.5) * CHUNK_SIZE + ROAD / 2, z: (cz + 0.5) * CHUNK_SIZE + ROAD / 2 };
+        centre.x = (cx + 0.5) * CHUNK_SIZE + ROAD / 2;
+        centre.z = (cz + 0.5) * CHUNK_SIZE + ROAD / 2;
         if (distanceTo(centre, x, z) > radius || !hasLand(cx, cz)) continue;
         const regions: Region[] = [];
         for (let dz = 0; dz < CHUNK_BLOCKS; dz += 1) {
@@ -520,7 +563,7 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
           }
         }
         for (const region of regions) void data.ensure(region.source.id);
-        chunks.set(key, { key, cx, cz, x: centre.x, z: centre.z, built: false, regions, meshes: [], signs: null, labels: [], page: null, buildings: [], blockKeys: [], trees: [] });
+        chunks.set(key, { key, cx, cz, x: centre.x, z: centre.z, built: false, job: null, regions, meshes: [], detail: null, signs: null, labels: [], page: null, buildings: [], blockKeys: [], trees: [] });
       }
     }
     let dropped = false;
@@ -538,43 +581,34 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
     data.evict(keep);
   };
 
-  /** Call every frame with the player's position. Does at most one chunk build and one sign page per call. */
+  const stalledOn = (chunk: Chunk) => {
+    for (const region of chunk.regions) if (data.status(region.source.id) === "loading") return region;
+    return null;
+  };
+
+  /**
+   * Call every frame with the player's position. Draws at most one sign page, then spends what is left of
+   * the frame's build budget on the nearest unbuilt chunks. `force` (the start, a fast travel) also sees
+   * the nearest chunk through to the end.
+   */
   const update = (dt: number, x: number, z: number, force = false) => {
+    const deadline = performance.now() + (force ? 30 : buildBudget);
     scanClock -= dt;
     if (scanClock <= 0 || force) {
       scanClock = 0.3;
       scan(x, z);
     }
 
-    let next: Chunk | null = null;
-    let nextD = Infinity;
-    waitingOn = null;
-    for (const chunk of chunks.values()) {
-      if (chunk.built) continue;
-      const d = distanceTo(chunk, x, z);
-      const stalled = chunk.regions.find((region) => data.status(region.source.id) === "loading");
-      if (stalled) {
-        if (d < 120) waitingOn = stalled.source.title;
-        continue;
-      }
-      if (d < nextD) {
-        nextD = d;
-        next = chunk;
-      }
-    }
-    if (next) {
-      build(next);
-      if (next.trees.length) treeVersion += 1;
-    }
-
     // Sign pages go to the nearest chunks; the furthest holder gives its page up when a nearer chunk needs one.
     let want: Chunk | null = null;
-    let wantD = Infinity;
+    let wantD = signRange;
     let far: Chunk | null = null;
     let farD = -1;
     for (const chunk of chunks.values()) {
-      if (!chunk.built || !chunk.signs) continue;
+      if (!chunk.built) continue;
       const d = distanceTo(chunk, x, z);
+      if (chunk.detail) chunk.detail.visible = d < detailRange;
+      if (!chunk.signs) continue;
       if (chunk.page) {
         if (d > farD) {
           farD = d;
@@ -586,7 +620,13 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
       }
     }
     if (want && want.signs) {
-      let page = pages.find((p) => p.owner === null) ?? null;
+      let page: Page | null = null;
+      for (const candidate of pages) {
+        if (candidate.owner === null) {
+          page = candidate;
+          break;
+        }
+      }
       if (!page && far && far.page && farD > wantD + 30) {
         page = far.page;
         far.page = null;
@@ -600,15 +640,40 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
         drawPage(page, want.labels);
       }
     }
+
+    let finished = false;
+    do {
+      let next: Chunk | null = null;
+      let nextD = Infinity;
+      waitingOn = null;
+      for (const chunk of chunks.values()) {
+        if (chunk.built) continue;
+        const d = distanceTo(chunk, x, z);
+        const stalled = stalledOn(chunk);
+        if (stalled) {
+          if (d < 120) waitingOn = stalled.source.title;
+          continue;
+        }
+        if (d < nextD) {
+          nextD = d;
+          next = chunk;
+        }
+      }
+      if (!next) break;
+      if (!next.job) next.job = build(next);
+      if (next.job.next().done) {
+        next.job = null;
+        finished = true;
+        if (next.trees.length) treeVersion += 1;
+      }
+    } while (performance.now() < deadline || (force && !finished));
   };
 
   const dispose = () => {
     for (const chunk of chunks.values()) release(chunk);
     chunks.clear();
     byBlock.clear();
-    wallMaterial.dispose();
-    windows.map.dispose();
-    windows.emissive?.dispose();
+    city.dispose();
     newsMaterial.dispose();
     newsTexture.dispose();
     for (const page of pages) {
@@ -655,6 +720,16 @@ export function createChunks(shared: Shared, world: WorldMap, data: WorldData, r
       for (const page of pages) if (page.owner) drawPage(page, page.owner.labels);
       drawNews();
     },
+    /** How dark the sky is, 0 to 1: windows, lamps and shopfronts light up with it. */
+    setNight(dark: number) {
+      city.night.value = Math.max(0, Math.min(1, dark));
+    },
+    /** Scales the streaming radius (1 = full); chunks beyond it are dropped at the next scan. */
+    setRange(scale: number) {
+      range = Math.max(0.5, Math.min(1, scale));
+    },
+    /** The landmark standing on a park block, if any. */
+    landmarkAt: (bx: number, bz: number): LandmarkKind | undefined => landmarks.get(blockKey(bx, bz)),
     setHeadlines(lines: string[]) {
       headlines = lines.length ? lines : DEFAULT_HEADLINES;
       drawNews();

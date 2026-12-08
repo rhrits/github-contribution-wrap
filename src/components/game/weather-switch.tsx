@@ -34,7 +34,7 @@ export function WeatherSwitch({ mode, time, label, onMode, onTime }: Props) {
   }, [open]);
 
   return (
-    <div ref={rootRef} className={styles.weather}>
+    <div ref={rootRef} className={styles.weather} data-guide="weather">
       <button
         type="button"
         className={`${styles.iconBtn} ${open ? styles.iconBtnOn : ""}`}

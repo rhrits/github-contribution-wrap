@@ -1,7 +1,8 @@
 "use client";
 
-import { MoveHorizontal, Zap } from "lucide-react";
+import { MoveHorizontal, Plane, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import type { AirState } from "@/game/types";
 import styles from "./game.module.css";
 
 export type DriveControls = {
@@ -10,6 +11,28 @@ export type DriveControls = {
   boost: () => void;
   /** Zapper trigger (on foot): true while the button is held. */
   fire: (down: boolean) => void;
+  /** The flight button: jump out of the plane, or open the parachute. */
+  air: () => void;
+};
+
+/** What the two pedals do in each air state: [gas, brake], each a label and a spoken hint. */
+const AIR_PEDALS: Record<Exclude<AirState, "none">, [gas: [string, string], brake: [string, string]]> = {
+  taxi: [
+    ["Go", "Throttle up and take off"],
+    ["Brake", "Brake"],
+  ],
+  plane: [
+    ["Climb", "Speed up and climb"],
+    ["Dive", "Slow down and descend"],
+  ],
+  fall: [
+    ["Track", "Track forward"],
+    ["Slow", "Slow down"],
+  ],
+  chute: [
+    ["Dive", "Dive faster"],
+    ["Flare", "Flare for a soft landing"],
+  ],
 };
 
 type Props = {
@@ -20,13 +43,15 @@ type Props = {
   charge: number;
   /** Walking: the pedals read Walk and Back, and the boost slot is the zapper trigger. */
   onFoot: boolean;
+  /** In the plane or under a parachute the pedals climb and dive, and the boost slot is the jump button. */
+  air: AirState;
 };
 
 const STICK_RANGE = 42;
 const SHOT = 0.2;
 
 /** Left thumb steers on a joystick, right thumb has gas, brake and boost (or the zapper). Multi-touch via pointer capture. */
-export function TouchControls({ controls, boost, boosting, charge, onFoot }: Props) {
+export function TouchControls({ controls, boost, boosting, charge, onFoot, air }: Props) {
   const knobRef = useRef<HTMLDivElement>(null);
   const stick = useRef<{ id: number; x: number } | null>(null);
   const [gas, setGas] = useState(false);
@@ -34,6 +59,7 @@ export function TouchControls({ controls, boost, boosting, charge, onFoot }: Pro
   const [firing, setFiring] = useState(false);
   const ready = boost >= 1 / 3 && !boosting;
   const armed = charge >= SHOT;
+  const pedals = air === "none" ? null : AIR_PEDALS[air];
 
   // A held trigger must not outlive the button: getting in the car or opening a menu releases it.
   useEffect(() => {
@@ -99,14 +125,32 @@ export function TouchControls({ controls, boost, boosting, charge, onFoot }: Pro
   return (
     <>
       <div className={styles.stickZone} onPointerDown={stickDown} onPointerMove={stickMove} onPointerUp={stickUp} onPointerCancel={stickUp} aria-hidden>
-        <div className={styles.stickBase}>
+        <div className={styles.stickBase} data-guide="stick">
           <MoveHorizontal size={20} style={{ position: "absolute", opacity: 0.5 }} />
           <div ref={knobRef} className={styles.stickKnob} />
         </div>
       </div>
-      <div className={styles.pedals}>
-        <div className={styles.boostSlot}>
-          {onFoot ? (
+      <div className={styles.pedals} data-guide="pedals">
+        <div className={styles.boostSlot} data-guide="boost">
+          {air !== "none" ? (
+            air === "plane" || air === "fall" ? (
+              <button
+                type="button"
+                className={`${styles.flare} ${styles.flareReady}`}
+                style={{ ["--fill" as string]: "1" }}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  controls.air();
+                }}
+                aria-label={air === "plane" ? "Jump out of the plane" : "Open the parachute"}
+              >
+                <span>
+                  <Plane size={18} aria-hidden />
+                  <b>{air === "plane" ? "Jump" : "Chute"}</b>
+                </span>
+              </button>
+            ) : null
+          ) : onFoot ? (
             <button
               type="button"
               className={`${styles.flare} ${styles.zap} ${armed ? styles.zapReady : ""} ${firing ? styles.pedalDown : ""}`}
@@ -138,11 +182,11 @@ export function TouchControls({ controls, boost, boosting, charge, onFoot }: Pro
             </button>
           )}
         </div>
-        <button type="button" className={`${styles.pedal} ${styles.brake} ${brake ? styles.pedalDown : ""}`} aria-label={onFoot ? "Walk backwards" : "Brake and reverse"} {...pedal("brake", setBrake)}>
-          {onFoot ? "Back" : "Brake"}
+        <button type="button" className={`${styles.pedal} ${styles.brake} ${brake ? styles.pedalDown : ""}`} aria-label={pedals ? pedals[1][1] : onFoot ? "Walk backwards" : "Brake and reverse"} {...pedal("brake", setBrake)}>
+          {pedals ? pedals[1][0] : onFoot ? "Back" : "Brake"}
         </button>
-        <button type="button" className={`${styles.pedal} ${styles.gas} ${gas ? styles.pedalDown : ""}`} aria-label={onFoot ? "Walk forwards" : "Accelerate"} {...pedal("gas", setGas)}>
-          {onFoot ? "Walk" : "Gas"}
+        <button type="button" className={`${styles.pedal} ${styles.gas} ${gas ? styles.pedalDown : ""}`} aria-label={pedals ? pedals[0][1] : onFoot ? "Walk forwards" : "Accelerate"} {...pedal("gas", setGas)}>
+          {pedals ? pedals[0][0] : onFoot ? "Walk" : "Gas"}
         </button>
       </div>
     </>

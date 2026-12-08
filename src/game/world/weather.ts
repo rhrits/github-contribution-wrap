@@ -363,7 +363,8 @@ export function createWeather(shared: Shared, scene: Scene, fogFar: number) {
   cloudGeometry.setAttribute("position", new BufferAttribute(cloudPositions, 3));
   cloudGeometry.setAttribute("uv", new BufferAttribute(cloudUvs, 2));
   cloudGeometry.setIndex(cloudIndex);
-  const cloudMaterial = new MeshBasicMaterial({ map: cloudTexture(rng), transparent: true, opacity: 0, depthWrite: false, fog: false, side: DoubleSide });
+  // `forceSinglePass`: three.js otherwise draws a see-through two-sided mesh twice and looks its shader up again each time.
+  const cloudMaterial = new MeshBasicMaterial({ map: cloudTexture(rng), transparent: true, opacity: 0, depthWrite: false, fog: false, side: DoubleSide, forceSinglePass: true });
   const clouds = new Mesh(cloudGeometry, cloudMaterial);
   clouds.frustumCulled = false;
   clouds.renderOrder = -0.7;
@@ -479,6 +480,10 @@ export function createWeather(shared: Shared, scene: Scene, fogFar: number) {
   let lightHemi = 1.9;
   let fogScale = 1;
   let fogNear = 0.3;
+  /** Draw-distance scale from the engine, and the eased value the fog uses. */
+  let wantRange = 1;
+  let range = 1;
+  const painted = [new Color(-1, 0, 0), new Color(), new Color()];
   let starA = 0;
   let sunA = 0;
   let moonA = 0;
@@ -591,6 +596,11 @@ export function createWeather(shared: Shared, scene: Scene, fogFar: number) {
   };
 
   const paintDome = () => {
+    // The sky only changes while the weather or the time of day is turning.
+    if (painted[0].equals(paintTop) && painted[1].equals(paintMid) && painted[2].equals(paintHorizon)) return;
+    painted[0].copy(paintTop);
+    painted[1].copy(paintMid);
+    painted[2].copy(paintHorizon);
     for (let i = 0; i < domeT.length; i += 1) {
       const t = domeT[i];
       if (t < 0.34) tint.copy(paintHorizon).lerp(paintMid, t / 0.34);
@@ -611,6 +621,10 @@ export function createWeather(shared: Shared, scene: Scene, fogFar: number) {
     setSeason,
     setMode,
     setDayTime,
+    /** Pulls the fog in (below 1) when the engine shortens the draw distance. */
+    setRange(scale: number) {
+      wantRange = Math.max(0.5, Math.min(1, scale));
+    },
     /** Road wetness, 0..1: rises in rain and storms, dries slowly. */
     get wet() {
       return wet;
@@ -704,7 +718,8 @@ export function createWeather(shared: Shared, scene: Scene, fogFar: number) {
     paintHorizon.copy(horizon).lerp(flashInk, flash * 0.6);
     paintDome();
     fog.color.copy(paintHorizon);
-    fog.far = fogFar * fogScale;
+    range += (wantRange - range) * Math.min(1, dt * 0.8);
+    fog.far = fogFar * fogScale * range;
     fog.near = fog.far * fogNear;
     sun.intensity = lightSun + flash * 1.2;
     sun.position.set(lightDir[0], lightDir[1], lightDir[2]);

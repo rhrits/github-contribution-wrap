@@ -57,8 +57,22 @@ export type PulseEvent = { type: string; actor: string; repo: string; createdAt:
 
 export type PulseNews = { title: string; url: string; publishedAt: string | null };
 
+/** A Hacker News story. `url` is the article (https only) or null for a text post; `discussUrl` is the thread. */
+export type PulseStory = { title: string; url: string | null; discussUrl: string; points: number; comments: number; publishedAt: string | null };
+
+/** The newest stable release of a well-known project. `url` is its page on github.com. */
+export type PulseRelease = { repo: string; tag: string; title: string; url: string; publishedAt: string | null };
+
 export type Pulse = {
   fetchedAt: string;
+  /** Up to 14 newest stable releases of well-known projects, newest first. */
+  releases: PulseRelease[];
+  /** Up to 10 entries from the GitHub changelog feed. */
+  changelog: PulseNews[];
+  /** Up to 20 stories on the Hacker News front page, most points first. */
+  hn: PulseStory[];
+  /** The AI beat: new repositories with AI topics and well-received AI stories of the last three days. */
+  ai: { repos: RepoSummary[]; stories: PulseStory[] };
   /** Up to 20 repositories created in the last 30 days, by stars. */
   trending: RepoSummary[];
   /** Up to 20 repositories pushed in the last 7 days, by stars. */

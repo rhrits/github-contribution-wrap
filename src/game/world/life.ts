@@ -124,7 +124,7 @@ export function propMaterial(options: { variants?: boolean; time?: { value: numb
 }
 
 /** Bits of a figure's look: which optional parts it wears or carries. */
-export const LOOK = { kurta: 1, longHair: 2, cap: 4, beanie: 8, bag: 16, backpack: 32, cup: 64, phone: 128, apron: 256 } as const;
+export const LOOK = { kurta: 1, longHair: 2, cap: 4, beanie: 8, bag: 16, backpack: 32, cup: 64, phone: 128, apron: 256, hood: 512, scarf: 1024, shades: 2048 } as const;
 const HOLDING = LOOK.cup | LOOK.phone;
 
 type FigurePart = {
@@ -200,6 +200,11 @@ function figureGeometry() {
   for (const z of [0.158, -0.158]) parts.push(figurePart(new BoxGeometry(0.06, 0.82, 0.02).rotateZ(-0.72).translate(-0.05, 1.22, z), "#6d4426", { mask: LOOK.bag }));
   parts.push(b(0.38, 0.46, 0.17, 0, 1.24, -0.235, "#3f8f8a", { mask: LOOK.backpack }));
   parts.push(b(0.26, 0.16, 0.05, 0, 1.13, -0.33, "#2c6b67", { mask: LOOK.backpack }));
+  // Looks borrowed from the player's wardrobe: a hood down on the shoulders, a scarf, shades.
+  parts.push(b(0.34, 0.2, 0.13, 0, 1.47, -0.2, "#ffffff", { slot: 1, mask: LOOK.hood }));
+  parts.push(b(0.3, 0.09, 0.3, 0, 1.56, 0, "#d9756a", { mask: LOOK.scarf }));
+  parts.push(b(0.1, 0.3, 0.03, 0.1, 1.38, 0.165, "#d9756a", { mask: LOOK.scarf }));
+  parts.push(b(0.31, 0.065, 0.02, 0, 1.775, 0.18, "#15141b", { mask: LOOK.shades }));
   return merge(parts);
 }
 
@@ -289,9 +294,12 @@ export function createFigures(shared: Shared, capacity: number) {
     const hat = rng();
     if (hat < 0.16) bits |= LOOK.cap;
     else if (hat < 0.28) bits |= LOOK.beanie;
+    else if (hat < 0.37) bits |= LOOK.shades;
     const carry = rng();
     if (carry < 0.2) bits |= LOOK.bag;
     else if (carry < 0.36) bits |= LOOK.backpack;
+    else if (carry < 0.46) bits |= LOOK.scarf;
+    else if (carry < 0.6) bits |= LOOK.hood;
     const hand = rng();
     if (hand < 0.18) bits |= LOOK.cup;
     else if (hand < 0.36) bits |= LOOK.phone;
@@ -373,6 +381,8 @@ type TreeSource = { forEachTree(visit: (x: number, z: number, s: number, pine: b
 /** A fixed pool of instanced trees (leafy and pine) that is refilled from the loaded chunks. */
 export function createTrees(shared: Shared, time: { value: number }, capacity: number) {
   const { bin, reducedMotion } = shared;
+  // Every tree is drawn every frame, so the low tier gets a lighter crown and trunk.
+  const low = shared.tier === "low";
   const trunkMaterial = new MeshLambertMaterial({ color: "#6a4a3a" });
   const sway = (material: MeshLambertMaterial) => {
     if (reducedMotion) return material;
@@ -393,13 +403,14 @@ export function createTrees(shared: Shared, time: { value: number }, capacity: n
   };
   const foliageMaterial = sway(new MeshLambertMaterial({ color: "#63b35c", flatShading: true }));
   const pineMaterial = sway(new MeshLambertMaterial({ color: "#3f8a52", flatShading: true }));
-  const leafy = merge([
-    new IcosahedronGeometry(1.5, 0).translate(0, 3.4, 0),
-    new IcosahedronGeometry(1.05, 0).translate(0.95, 2.7, 0.35),
-    new IcosahedronGeometry(1.1, 0).translate(-0.75, 2.9, -0.6),
-  ]);
-  const pine = merge([new ConeGeometry(1.35, 2.3, 6).translate(0, 2.5, 0), new ConeGeometry(1.05, 2, 6).translate(0, 3.7, 0), new ConeGeometry(0.7, 1.7, 6).translate(0, 4.8, 0)]);
-  const trunks = new InstancedMesh(new CylinderGeometry(0.16, 0.26, 2.4, 5).translate(0, 1.2, 0), trunkMaterial, capacity);
+  const leafy = merge(
+    low
+      ? [new IcosahedronGeometry(1.55, 0).translate(0, 3.4, 0), new IcosahedronGeometry(1.2, 0).translate(0.5, 2.7, -0.3)]
+      : [new IcosahedronGeometry(1.5, 0).translate(0, 3.4, 0), new IcosahedronGeometry(1.05, 0).translate(0.95, 2.7, 0.35), new IcosahedronGeometry(1.1, 0).translate(-0.75, 2.9, -0.6)],
+  );
+  const cone = (r: number, h: number, y: number) => new ConeGeometry(r, h, low ? 5 : 6).translate(0, y, 0);
+  const pine = merge(low ? [cone(1.35, 2.6, 2.6), cone(0.95, 2.6, 4.3)] : [cone(1.35, 2.3, 2.5), cone(1.05, 2, 3.7), cone(0.7, 1.7, 4.8)]);
+  const trunks = new InstancedMesh(new CylinderGeometry(0.16, 0.26, 2.4, low ? 4 : 5, 1, true).translate(0, 1.2, 0), trunkMaterial, capacity);
   const leaves = new InstancedMesh(leafy, foliageMaterial, capacity);
   const pines = new InstancedMesh(pine, pineMaterial, Math.ceil(capacity / 2));
   for (const mesh of [trunks, leaves, pines]) {
@@ -607,9 +618,12 @@ const HATCH = 0;
 const TAXI = 1;
 const VAN = 2;
 const AUTO = 3;
+const BUS = 4;
+const BIKE = 5;
+const KINDS = 6;
 
-/** Every kind of traffic in one geometry; `iVariant` picks which one an instance shows. Noses toward +z. */
-function trafficGeometry() {
+/** One geometry per kind of traffic, indexed by kind. Noses toward +z. */
+function trafficGeometries() {
   const parts: BufferGeometry[] = [];
   const glass = "#27304a";
   const tyre = "#15151c";
@@ -713,32 +727,94 @@ function trafficGeometry() {
   wheel(v, -0.62, -0.85, 0.32);
   wheel(v, 0.62, -0.85, 0.32);
 
-  return merge(parts);
+  // City bus: a long box with a band of windows and a lit route board.
+  v = BUS;
+  paint = { variant: v, tint: 1 };
+  fixed = { variant: v };
+  parts.push(propBox(2.3, 2.15, 7.2, 0, 1.52, 0, "#ffffff", paint));
+  parts.push(propBox(2.34, 0.82, 6.3, 0, 1.95, -0.15, glass, fixed));
+  parts.push(propBox(2.1, 0.95, 0.06, 0, 1.85, 3.61, glass, fixed));
+  parts.push(propBox(2.34, 0.14, 7.2, 0, 0.95, 0, "#f6f1e6", fixed));
+  parts.push(propBox(1.9, 0.1, 6.4, 0, 2.64, 0, "#e9e4d8", fixed));
+  parts.push(propBox(1.3, 0.26, 0.06, 0, 2.42, 3.62, "#ffb347", { variant: v, glow: 0.9 }));
+  parts.push(propBox(2.34, 0.2, 0.14, 0, 0.5, 3.6, "#2b2b33", fixed));
+  parts.push(propBox(2.34, 0.2, 0.14, 0, 0.5, -3.6, "#2b2b33", fixed));
+  lamps(v, 2.3, 0.82, 3.63);
+  for (const [x, z] of [
+    [-1.02, 2.3],
+    [1.02, 2.3],
+    [-1.02, -2.2],
+    [1.02, -2.2],
+  ]) {
+    wheel(v, x, z, 0.5);
+  }
+
+  // Scooter with its rider; the helmet takes the instance colour too.
+  v = BIKE;
+  paint = { variant: v, tint: 1 };
+  fixed = { variant: v };
+  parts.push(propBox(0.34, 0.34, 1.25, 0, 0.56, -0.05, "#ffffff", paint));
+  parts.push(propBox(0.4, 0.5, 0.12, 0, 0.74, 0.52, "#ffffff", paint));
+  parts.push(propBox(0.3, 0.1, 0.62, 0, 0.8, -0.3, "#22222b", fixed));
+  parts.push(propBox(0.07, 0.6, 0.07, 0, 0.98, 0.62, "#3a3a44", fixed, -0.3));
+  parts.push(propBox(0.62, 0.05, 0.05, 0, 1.26, 0.54, "#22222b", fixed));
+  parts.push(propBox(0.42, 0.56, 0.26, 0, 1.22, -0.2, "#3a4a6a", fixed, 0.18));
+  parts.push(propBox(0.26, 0.26, 0.26, 0, 1.66, -0.1, "#c99268", fixed));
+  parts.push(propBox(0.3, 0.17, 0.3, 0, 1.8, -0.1, "#ffffff", paint));
+  for (const side of [-1, 1]) {
+    parts.push(propBox(0.11, 0.11, 0.62, side * 0.25, 1.3, 0.2, "#3a4a6a", fixed, 0.25));
+    parts.push(propBox(0.14, 0.5, 0.2, side * 0.2, 0.62, -0.05, "#2a2f45", fixed));
+  }
+  parts.push(propBox(0.16, 0.14, 0.06, 0, 1.0, 0.72, "#fff3c4", { variant: v, glow: 0.8 }));
+  parts.push(propBox(0.14, 0.1, 0.06, 0, 0.72, -0.7, "#d8382f", { variant: v, glow: 0.5 }));
+  wheel(v, 0, 0.7, 0.32);
+  wheel(v, 0, -0.68, 0.32);
+
+  const byKind: BufferGeometry[][] = Array.from({ length: KINDS }, () => []);
+  for (const part of parts) byKind[part.getAttribute("aProp").getX(0)].push(part);
+  return byKind.map((list) => merge(list));
 }
 
+/**
+ * Street traffic: hatchbacks, taxis, vans, three-wheelers, buses and scooters. Each kind is its own
+ * instanced mesh, so an instance only pays for its own vertices. `cars` is what the engine collides with.
+ */
 export function createTraffic(shared: Shared, bounds: () => TrafficBounds) {
   const { bin, tier, seed, palette } = shared;
   const count = tier === "low" ? 9 : 16;
   const rng = mulberry32(seed ^ 0x7f4a);
-  const geometry = trafficGeometry();
-  const variant = new InstancedBufferAttribute(new Float32Array(count), 1);
-  geometry.setAttribute("iVariant", variant);
-  const mesh = new InstancedMesh(geometry, propMaterial({ variants: true }), count);
-  mesh.frustumCulled = false;
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  // A fixed pattern so every street shows the whole mix, however few cars the tier allows.
+  const kinds = [HATCH, TAXI, AUTO, HATCH, BUS, BIKE, VAN, HATCH, BIKE, TAXI, AUTO, VAN, HATCH, BIKE, HATCH, TAXI];
+  const material = propMaterial();
+  const mesh = new Group();
+  const geometries = trafficGeometries();
+  const fleet = geometries.map((geometry, kind) => {
+    const size = Math.max(1, kinds.filter((k, n) => n < count && k === kind).length);
+    const part = new InstancedMesh(geometry, material, size);
+    part.frustumCulled = false;
+    part.count = 0;
+    part.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.add(part);
+    return part;
+  });
   const paints = [palette.accents[1], palette.accents[2], palette.accents[3], "#f3ecdd", "#7f8aa3", "#3f8f5a", "#d9d2c3"].map((hex) => color(hex));
   const vans = ["#f3ecdd", "#c9d6e4", palette.accents[2], "#e9d9b0"].map((hex) => color(hex));
   const autos = ["#2f8f5a", "#23242c", "#2f6f8f"].map((hex) => color(hex));
+  const buses = [palette.accents[0], "#2f6f8f", "#c7362f"].map((hex) => color(hex));
   const taxi = color("#f5c12e");
-  // A fixed pattern so every street shows the whole mix, however few cars the tier allows.
-  const kinds = [HATCH, TAXI, AUTO, HATCH, VAN, HATCH, AUTO, TAXI];
   const cars: TrafficCar[] = [];
+  /** Which mesh, and which instance of it, draws car `n`. */
+  const part: InstancedMesh[] = [];
+  const slot: number[] = [];
   for (let n = 0; n < count; n += 1) {
     const kind = kinds[n % kinds.length];
-    const pace = kind === AUTO ? 6.5 + rng() * 2.5 : kind === VAN ? 7 + rng() * 3 : 8 + rng() * 5;
+    const pace = kind === BUS ? 6 + rng() * 2 : kind === AUTO ? 6.5 + rng() * 2.5 : kind === VAN ? 7 + rng() * 3 : kind === BIKE ? 8 + rng() * 4 : 8 + rng() * 5;
     cars.push({ x: 0, z: 0, heading: 0, stun: 0, i: -99, j: -99, dir: 0, p: 0, speed: pace });
-    variant.setX(n, kind);
-    mesh.setColorAt(n, kind === TAXI ? taxi : kind === VAN ? vans[n % vans.length] : kind === AUTO ? autos[n % autos.length] : paints[n % paints.length]);
+    const own = fleet[kind];
+    part.push(own);
+    slot.push(own.count);
+    own.setColorAt(own.count, kind === TAXI ? taxi : kind === VAN ? vans[n % vans.length] : kind === AUTO ? autos[n % autos.length] : kind === BUS ? buses[n % buses.length] : paints[n % paints.length]);
+    own.count += 1;
   }
   const dummy = new Object3D();
   let area = bounds();
@@ -818,13 +894,15 @@ export function createTraffic(shared: Shared, bounds: () => TrafficBounds) {
       dummy.position.set(car.x, 0, car.z);
       dummy.rotation.set(0, car.heading, 0);
       dummy.updateMatrix();
-      mesh.setMatrixAt(n, dummy.matrix);
+      part[n].setMatrixAt(slot[n], dummy.matrix);
     }
-    mesh.instanceMatrix.needsUpdate = true;
+    for (const own of fleet) own.instanceMatrix.needsUpdate = true;
   };
 
-  bin.add(mesh.geometry);
-  bin.add(mesh.material as MeshLambertMaterial);
-  bin.add(mesh);
+  bin.add(material);
+  for (const own of fleet) {
+    bin.add(own.geometry);
+    bin.add(own);
+  }
   return { mesh, cars, update };
 }

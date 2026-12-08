@@ -23,12 +23,13 @@ import { LOOK, createFigures, holdPose, merge, prop, propBox, propMaterial, type
 
 export type Stall = { id: string; kind: StallKind; name: string; x: number; z: number; facing: number; r: number };
 
-const KINDS: StallKind[] = ["chai", "snacks", "gear", "jobs"];
+const KINDS: StallKind[] = ["chai", "snacks", "gear", "jobs", "boutique"];
 const NAMES: Record<StallKind, string[]> = {
   chai: ["Sharma Chai", "Merge Masala Chai", "Kernel Kadak Chai", "Cutting Chai & Commits", "Rebase Tea House", "Hotfix Chai Point"],
   snacks: ["Stack Overflow Snacks", "Samosa Stash", "Byte Bhel", "Fork & Fry", "Pakora Push"],
   gear: ["Lint & Gear", "Patch Works", "The Toolchain", "Dev Deps Depot"],
   jobs: ["PR Desk", "Pull Request Desk", "Merge Counter", "Review Desk"],
+  boutique: ["Commit Couture", "Thread Safe Tailors", "The Dress Rehearsal", "Hem & Haw Boutique"],
 };
 const SIGNS = KINDS.flatMap((kind) => NAMES[kind]);
 const SIGN_COLS = 2;
@@ -264,9 +265,70 @@ function jobsGeometry() {
   return merge(parts);
 }
 
-const GEOMETRY: Record<StallKind, () => BufferGeometry> = { chai: chaiGeometry, snacks: snacksGeometry, gear: gearGeometry, jobs: jobsGeometry };
+/** A clothes rail along the back, a standing mirror, folded stock and a dressed bust on the counter. */
+function boutiqueGeometry() {
+  const parts: BufferGeometry[] = [];
+  frame(parts, false);
+  const y = 0.97;
+  const rail = -0.85;
+  // The rail, with shirts, a jacket and a long kurta on hangers.
+  for (const x of [-1.1, 0.3]) {
+    parts.push(propBox(0.05, 1.96, 0.05, x, 0.98, rail, STEEL));
+    parts.push(propBox(0.3, 0.04, 0.3, x, 0.02, rail, IRON));
+  }
+  parts.push(propBox(1.46, 0.04, 0.04, -0.4, 1.94, rail, STEEL));
+  const hung: [hex: string, drop: number, tinted: boolean][] = [
+    ["#ffffff", 0.52, true],
+    ["#f6f1e6", 0.5, false],
+    ["#3255a4", 0.56, false],
+    ["#ffd23f", 0.86, false],
+    ["#2b2533", 0.6, false],
+    ["#e8432e", 0.5, false],
+  ];
+  hung.forEach(([hex, drop, tinted], k) => {
+    const x = -0.98 + k * 0.232;
+    const options: PropOptions = tinted ? { tint: 1 } : {};
+    parts.push(propBox(0.02, 0.09, 0.02, x, 1.9, rail, IRON));
+    parts.push(propBox(0.2, 0.05, 0.08, x, 1.83, rail, hex, options));
+    parts.push(propBox(0.17, drop, 0.07, x, 1.8 - drop / 2, rail, hex, options));
+    // Sleeves hanging at the sides.
+    parts.push(propBox(0.035, drop * 0.55, 0.06, x - 0.1, 1.79 - drop * 0.275, rail, hex, options));
+    parts.push(propBox(0.035, drop * 0.55, 0.06, x + 0.1, 1.79 - drop * 0.275, rail, hex, options));
+  });
+  // The mirror leans back on its stand beside the rail.
+  parts.push(propBox(0.56, 1.66, 0.06, 0.86, 0.93, -0.84, DARK_WOOD, {}, -0.1));
+  parts.push(propBox(0.46, 1.54, 0.02, 0.86, 0.93, -0.805, "#cfeef2", { glow: 0.4 }, -0.1));
+  parts.push(propBox(0.5, 0.04, 0.02, 0.9, 1.28, -0.79, "#ffffff", { glow: 0.6 }, -0.1, 0, 0.5));
+  parts.push(propBox(0.56, 0.06, 0.4, 0.86, 0.03, -0.9, DARK_WOOD));
+  // On the counter: folded tees in stacks, a pair of sneakers, and a bust in a scarf.
+  const folded = ["#f6f1e6", "#e8432e", "#3255a4", "#ffd23f", "#3f8f5a", "#2b2533", "#f4a3c6", "#f6f1e6", "#ff8a3d"];
+  for (let k = 0; k < 9; k += 1) {
+    const stack = k % 3;
+    parts.push(propBox(0.32, 0.05, 0.26, -0.86 + stack * 0.36, y + 0.025 + Math.floor(k / 3) * 0.052, 0.36, folded[k], {}, 0, (hash2(k, 21) - 0.5) * 0.16));
+  }
+  for (const side of [-1, 1]) {
+    parts.push(propBox(0.1, 0.03, 0.26, 0.36 + side * 0.07, y + 0.015, 0.44, CREAM, {}, 0, 0.3));
+    parts.push(propBox(0.095, 0.07, 0.19, 0.35 + side * 0.07, y + 0.065, 0.42, "#e8432e", {}, 0, 0.3));
+  }
+  parts.push(prop(new CylinderGeometry(0.12, 0.14, 0.03, 10).translate(0.88, y + 0.015, 0.3), DARK_WOOD));
+  parts.push(prop(new CylinderGeometry(0.02, 0.02, 0.2, 6).translate(0.88, y + 0.13, 0.3), STEEL));
+  parts.push(prop(new CylinderGeometry(0.17, 0.12, 0.4, 10).scale(1, 1, 0.62).translate(0.88, y + 0.43, 0.3), "#ffffff", { tint: 1 }));
+  parts.push(prop(new CylinderGeometry(0.05, 0.06, 0.07, 8).translate(0.88, y + 0.665, 0.3), "#e9dcc0"));
+  parts.push(prop(new CylinderGeometry(0.085, 0.085, 0.06, 8).translate(0.88, y + 0.64, 0.3), "#ffd23f"));
+  parts.push(propBox(0.07, 0.24, 0.03, 0.93, y + 0.5, 0.41, "#ffd23f"));
+  // A hat stand with a cap, and a price tag swinging from the awning.
+  parts.push(prop(new CylinderGeometry(0.02, 0.02, 0.3, 6).translate(-0.02, y + 0.15, 0.08), DARK_WOOD));
+  parts.push(prop(new IcosahedronGeometry(0.11, 1).scale(1, 0.7, 1).translate(-0.02, y + 0.33, 0.08), "#3255a4"));
+  parts.push(propBox(0.2, 0.02, 0.12, -0.02, y + 0.3, 0.2, "#3255a4"));
+  parts.push(propBox(0.015, 0.2, 0.015, 0.7, 2.22, 0.72, IRON));
+  parts.push(propBox(0.26, 0.2, 0.02, 0.7, 2.03, 0.72, CREAM, {}, 0, 0, 0.12));
+  parts.push(propBox(0.16, 0.03, 0.006, 0.7, 2.05, 0.732, "#c7362f", {}, 0, 0, 0.12));
+  return merge(parts);
+}
+
+const GEOMETRY: Record<StallKind, () => BufferGeometry> = { chai: chaiGeometry, snacks: snacksGeometry, gear: gearGeometry, jobs: jobsGeometry, boutique: boutiqueGeometry };
 /** Where the steam rises from, in stall-local metres; null for stalls that cook nothing. */
-const STEAM: Record<StallKind, [number, number, number] | null> = { chai: [-0.75, 1.72, 0.3], snacks: [-0.7, 1.24, 0.25], gear: null, jobs: null };
+const STEAM: Record<StallKind, [number, number, number] | null> = { chai: [-0.75, 1.72, 0.3], snacks: [-0.7, 1.24, 0.25], gear: null, jobs: null, boutique: null };
 
 type Person = { x: number; z: number; facing: number; wide: number; tall: number; bits: number; phase: number; vendor: boolean };
 type Site = { stall: Stall; people: Person[]; first: number; puff: number };
@@ -301,7 +363,7 @@ export function createStalls(shared: Shared, isLand: (bx: number, bz: number) =>
   // Every stall name, painted once into a small atlas.
   const canvas = document.createElement("canvas");
   canvas.width = SIGN_COLS * SIGN_W;
-  canvas.height = 512; // 10 rows of SIGN_H fit
+  canvas.height = Math.max(512, Math.ceil(SIGNS.length / SIGN_COLS) * SIGN_H);
   const ctx = canvas.getContext("2d");
   if (ctx) {
     ctx.fillStyle = "#2b2533";
@@ -395,7 +457,8 @@ export function createStalls(shared: Shared, isLand: (bx: number, bz: number) =>
       if (lots.some((lot) => Math.abs(x - lot.x) < lot.hw + clear && Math.abs(z - lot.z) < lot.hd + clear)) continue;
       if (underTree(bx, bz, x, z)) continue;
       const pick = roll(bx, bz, 11);
-      const kind: StallKind = pick < 0.4 ? "chai" : pick < 0.67 ? "snacks" : pick < 0.85 ? "gear" : "jobs";
+      // A boutique for every four chai stalls or so.
+      const kind: StallKind = pick < 0.37 ? "chai" : pick < 0.62 ? "snacks" : pick < 0.78 ? "gear" : pick < 0.91 ? "jobs" : "boutique";
       const names = NAMES[kind];
       return {
         id: `stall:${bx}:${bz}`,
@@ -426,7 +489,7 @@ export function createStalls(shared: Shared, isLand: (bx: number, bz: number) =>
   const rebuild = (cx: number, cz: number, time: number) => {
     stalls.length = 0;
     sites.length = 0;
-    const counts: Record<StallKind, number> = { chai: 0, snacks: 0, gear: 0, jobs: 0 };
+    const counts: Record<StallKind, number> = { chai: 0, snacks: 0, gear: 0, jobs: 0, boutique: 0 };
     let person = 0;
     let puff = 0;
     for (let dz = -REACH; dz <= REACH; dz += 1) {

@@ -153,3 +153,98 @@
     padding: 7px 12px;
   }
 }
+
+/* ---- wardrobe ---- */
+
+/* The rails scroll sideways on a phone, so seven of them fit a 360px screen at a full 44px height. */
+.racks {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  margin: 0 -2px;
+  padding: 2px;
+  /* A scroll container has no minimum of its own, so the panel's grid would squash the rails flat. */
+  min-height: 48px;
+}
+
+.racks::-webkit-scrollbar {
+  display: none;
+}
+
+.rack {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  scroll-snap-align: start;
+  white-space: nowrap;
+}
+
+.trying {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--g-accent);
+  box-shadow: 0 0 0 1.5px #fff7e6;
+}
+
+.wears {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sets {
+  display: grid;
+  gap: 8px;
+}
+
+.wear {
+  align-content: start;
+  min-height: 64px;
+}
+
+.wear .cardHead {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.wear .cardHead b {
+  overflow-wrap: anywhere;
+}
+
+.wearBlurb {
+  text-wrap: pretty;
+}
+
+.rack[aria-selected="true"] {
+  background: var(--g-paper);
+  color: var(--g-paper-ink);
+  border-color: transparent;
+}
+
+/* In two narrow columns (phones, either way up) blurbs make the rail too tall to compare garments; the name and price carry it. */
+@media (max-width: 719px), (max-height: 460px) and (orientation: landscape) {
+  .wears .wearBlurb {
+    display: none;
+  }
+}
+
+/* ---- mobile pass: a phone on its side ---- */
+
+/* The wallet shares the tab row again and the caption goes, so the car list and the rails get the height. */
+@media (max-height: 460px) and (orientation: landscape) {
+  .wallet {
+    flex: 1 1 120px;
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    min-height: 44px;
+    padding: 4px 10px;
+  }
+}

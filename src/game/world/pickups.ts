@@ -90,7 +90,7 @@ export function createPickups(shared: Shared) {
   signB.rotation.y = Math.PI / 2;
   const beamLight = new Mesh(
     new CylinderGeometry(1.4, 1.4, 90, 10, 1, true).translate(0, 45, 0),
-    new MeshBasicMaterial({ color: color(palette.accents[0]), transparent: true, opacity: 0.22, depthWrite: false, fog: false, side: DoubleSide }),
+    new MeshBasicMaterial({ color: color(palette.accents[0]), transparent: true, opacity: 0.22, depthWrite: false, fog: false, side: DoubleSide, forceSinglePass: true }),
   );
   gate.add(left, right, beam, signA, signB, beamLight);
 

@@ -32,7 +32,7 @@ export const GUIDE_STEPS: readonly GuideStepInfo[] = [
     id: "game",
     title: "Git GTA",
     cta: "Play Git GTA",
-    body: "Drive a city paved with your commits. Visit open-source repos.",
+    body: "Drive, walk and fly a world paved with your commits: real repos to visit, planes, boxing rings, shops and coins.",
     time: "About 1 minute",
     mascot: "pip",
   },

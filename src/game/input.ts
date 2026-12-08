@@ -49,6 +49,15 @@ export class InputController {
     return this.has(" ", "j") || this.touch.fire;
   }
 
+  /** In the ring: J or Space jabs (`fireHeld`), K hooks, L or the brake key holds the guard up. */
+  get hookHeld() {
+    return this.has("k");
+  }
+
+  get guardHeld() {
+    return this.has("l");
+  }
+
   requestBoost() {
     this.boostQueued = true;
   }
@@ -98,7 +107,7 @@ export class InputController {
       if (!event.repeat) this.onAction("enter");
       return;
     }
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "shift", "j"].includes(key)) {
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " ", "shift", "j", "k", "l"].includes(key)) {
       // Space on a focused HUD button would also click it; driving keys never activate buttons.
       if (key === " " || key.startsWith("arrow")) event.preventDefault();
       this.keys.add(key);
