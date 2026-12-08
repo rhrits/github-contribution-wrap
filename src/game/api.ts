@@ -1,6 +1,6 @@
 import type { Pulse, RepoDetail, RepoDir, UserDetail } from "@/lib/github/world/types";
 
-export type { Pulse, PulseEvent, PulseNews, RepoDetail, RepoDir, RepoSummary, TreeEntry, UserDetail } from "@/lib/github/world/types";
+export type { Pulse, PulseEvent, PulseNews, PulseRelease, PulseStory, RepoDetail, RepoDir, RepoSummary, TreeEntry, UserDetail } from "@/lib/github/world/types";
 
 /** A failed call to one of the /api/github world routes. `status` is 0 when the request never got a response. */
 export class ApiError extends Error {
@@ -67,12 +67,40 @@ export function fetchUser(login: string): Promise<UserDetail> {
 
 let pulseAt = 0;
 
-/** The pulse is refetched at most every two minutes. */
-export function fetchPulse(): Promise<Pulse> {
+function rows<T>(value: T[] | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** Fills in any list a cached older response does not carry, so readers can rely on the shape. */
+function completePulse(raw: Pulse): Pulse {
+  const ai = (raw.ai ?? {}) as Partial<Pulse["ai"]>;
+  return {
+    fetchedAt: typeof raw.fetchedAt === "string" ? raw.fetchedAt : new Date().toISOString(),
+    releases: rows(raw.releases),
+    changelog: rows(raw.changelog),
+    hn: rows(raw.hn),
+    ai: { repos: rows(ai.repos), stories: rows(ai.stories) },
+    trending: rows(raw.trending),
+    rising: rows(raw.rising),
+    events: rows(raw.events),
+    news: rows(raw.news),
+  };
+}
+
+let pulse: Promise<Pulse> | null = null;
+
+/** The pulse is refetched at most every two minutes, or at once when `force` is set (at most every 15 s). */
+export function fetchPulse(force = false): Promise<Pulse> {
   const url = "/api/github/pulse";
-  if (Date.now() - pulseAt > 120_000) {
+  const age = Date.now() - pulseAt;
+  if (!pulse || age > 120_000 || (force && age > 15_000)) {
     cache.delete(url);
     pulseAt = Date.now();
+    const pending = cached<Pulse>(url).then(completePulse);
+    pulse = pending;
+    pending.catch(() => {
+      if (pulse === pending) pulse = null;
+    });
   }
-  return cached<Pulse>(url);
+  return pulse;
 }

@@ -13,7 +13,7 @@ const STARTER_DAYS = 7;
 /** A returning player is never paid for more than this many missed days. */
 const MAX_BACKPAY_DAYS = 31;
 
-export type ItemKind = "food" | "gear" | "car";
+export type ItemKind = "food" | "gear" | "car" | "wear";
 
 export type ItemEffect =
   | { type: "heal"; amount: number }
@@ -31,10 +31,10 @@ export type Item = {
   price: number;
   /** Player level needed to buy it. */
   level: number;
-  /** Food is used up when bought; gear and cars are owned for good. */
+  /** Food is used up when bought; gear, cars and clothes are owned for good. */
   effect: ItemEffect;
-  /** Which stall sells it. Cars are sold in the garage. */
-  stall: "chai" | "snacks" | "gear" | "garage";
+  /** Which stall sells it. Cars are sold in the garage, clothes at the boutique (ids start "wear:"). */
+  stall: "chai" | "snacks" | "gear" | "garage" | "boutique";
 };
 
 export const ITEMS: Item[] = [
@@ -57,7 +57,39 @@ export function itemById(id: string): Item | null {
   return ITEMS.find((item) => item.id === id) ?? null;
 }
 
-export const LEVEL_TITLES = ["Intern", "Junior Dev", "Developer", "Senior Dev", "Staff Engineer", "Principal", "Maintainer", "Core Team", "Benevolent Dictator", "Legend"];
+/** One per level, 1 to 25. The first five are also the boxing ranks. */
+export const LEVEL_TITLES = [
+  "Intern",
+  "Junior Dev",
+  "Developer",
+  "Senior Dev",
+  "Staff Engineer",
+  "Principal",
+  "Tech Lead",
+  "Architect",
+  "Maintainer",
+  "Core Team",
+  "Release Manager",
+  "Distinguished Engineer",
+  "Fellow",
+  "Open Source Hero",
+  "Kernel Hacker",
+  "Compiler Whisperer",
+  "Benevolent Dictator",
+  "Rubber Duck Sage",
+  "Git Wizard",
+  "Merge Master",
+  "Uptime Guardian",
+  "10x Myth",
+  "Legend",
+  "Living Legend",
+  "Root",
+];
+
+/** Coins paid for reaching `level`. */
+export function levelReward(level: number): number {
+  return 20 + Math.max(1, Math.floor(level)) * 10;
+}
 
 export type LevelInfo = {
   level: number;
@@ -78,7 +110,17 @@ export function levelOf(xp: number): LevelInfo {
   return { level, title: LEVEL_TITLES[Math.min(LEVEL_TITLES.length - 1, level - 1)], into: left, need: level * 120 };
 }
 
+/** A level-up: where the player is now, and the coins it paid. */
+export type LevelUp = LevelInfo & { reward: number };
+
 export type PayDay = { date: string; count: number; coins: number };
+
+/** Consecutive calendar days the game was opened. `coins` is today's bonus, 0 when it was already paid today. */
+export type LoginStreak = { days: number; coins: number };
+
+export const STREAK_COINS_PER_DAY = 5;
+/** The bonus stops growing after this many days in a row. */
+export const STREAK_CAP = 7;
 
 export type PayReport = {
   days: PayDay[];
@@ -87,6 +129,7 @@ export type PayReport = {
   today: PayDay | null;
   /** True the first time this login plays. */
   first: boolean;
+  streak: LoginStreak;
 };
 
 export type SaveState = {
@@ -99,9 +142,27 @@ export type SaveState = {
   /** Contributions already paid for `paidThrough` (a day keeps paying as you commit more). */
   paidCount: number;
   stats: { bugs: number; jobs: number; knockouts: number; earned: number; spent: number };
+  /** Bouts fought, bouts won, and how many boxing ranks have been beaten (ranks 0..rank are open). */
+  boxing: { bouts: number; wins: number; rank: number };
+  /** Progress on the daily challenges of day number `day`; stale once the day changes. */
+  daily: { day: number; progress: number[]; claimed: boolean[] };
+  /** Last day number the game was opened, and the run of consecutive days ending there. */
+  streak: { day: number; days: number };
 };
 
-const EMPTY: SaveState = { coins: 0, xp: 0, owned: [], paidThrough: "", paidCount: 0, stats: { bugs: 0, jobs: 0, knockouts: 0, earned: 0, spent: 0 } };
+export const DAILY_CHALLENGES = 3;
+
+const EMPTY: SaveState = {
+  coins: 0,
+  xp: 0,
+  owned: [],
+  paidThrough: "",
+  paidCount: 0,
+  stats: { bugs: 0, jobs: 0, knockouts: 0, earned: 0, spent: 0 },
+  boxing: { bouts: 0, wins: 0, rank: 0 },
+  daily: { day: 0, progress: [0, 0, 0], claimed: [false, false, false] },
+  streak: { day: 0, days: 0 },
+};
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -113,7 +174,14 @@ function num(value: unknown, max = 1e9) {
 function sanitize(raw: unknown): SaveState {
   if (!raw || typeof raw !== "object") return EMPTY;
   const source = raw as Record<string, unknown>;
-  const stats = (source.stats && typeof source.stats === "object" ? source.stats : {}) as Record<string, unknown>;
+  const part = (value: unknown) => (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const stats = part(source.stats);
+  const boxing = part(source.boxing);
+  const daily = part(source.daily);
+  const streak = part(source.streak);
+  const slots = Array.from({ length: DAILY_CHALLENGES }, (_, i) => i);
+  const progress = Array.isArray(daily.progress) ? (daily.progress as unknown[]) : [];
+  const claimed = Array.isArray(daily.claimed) ? (daily.claimed as unknown[]) : [];
   return {
     coins: num(source.coins),
     xp: num(source.xp),
@@ -121,6 +189,9 @@ function sanitize(raw: unknown): SaveState {
     paidThrough: typeof source.paidThrough === "string" && ISO_DATE.test(source.paidThrough) ? source.paidThrough : "",
     paidCount: num(source.paidCount),
     stats: { bugs: num(stats.bugs), jobs: num(stats.jobs), knockouts: num(stats.knockouts), earned: num(stats.earned), spent: num(stats.spent) },
+    boxing: { bouts: num(boxing.bouts), wins: num(boxing.wins), rank: num(boxing.rank, 99) },
+    daily: { day: num(daily.day), progress: slots.map((i) => num(progress[i], 9999)), claimed: slots.map((i) => claimed[i] === true) },
+    streak: { day: num(streak.day), days: num(streak.days, 100000) },
   };
 }
 
@@ -139,6 +210,57 @@ const EVENTS: Record<StreetEvent["id"], StreetEvent> = {
 
 function dayNumber(date: Date) {
   return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+}
+
+/* ---------------- daily challenges ---------------- */
+
+export type ChallengeKind = "bugs" | "jobs" | "month" | "boxing" | "wish" | "parachute";
+
+export type Challenge = { kind: ChallengeKind; title: string; goal: number; coins: number; xp: number };
+
+/** The parachute challenge is counted by the engine's `land()`. False takes it out of the daily draw. */
+export const PARACHUTE_CHALLENGE = true;
+
+const CHALLENGE_POOL: Challenge[] = [
+  { kind: "bugs", title: "Squash 8 bugs", goal: 8, coins: 40, xp: 60 },
+  { kind: "bugs", title: "Squash 15 bugs", goal: 15, coins: 70, xp: 100 },
+  { kind: "jobs", title: "Deliver a pull request", goal: 1, coins: 40, xp: 60 },
+  { kind: "jobs", title: "Deliver 3 pull requests", goal: 3, coins: 110, xp: 150 },
+  { kind: "month", title: "Clear a month perfectly", goal: 1, coins: 60, xp: 90 },
+  { kind: "boxing", title: "Win a boxing bout", goal: 1, coins: 60, xp: 90 },
+  { kind: "wish", title: "Toss 3 coins into a fountain", goal: 3, coins: 35, xp: 50 },
+  { kind: "parachute", title: "Land a parachute jump", goal: 1, coins: 50, xp: 80 },
+];
+
+/** Today's challenges: the same three for every player, never two of the same kind. */
+export function dailyChallenges(date: Date): Challenge[] {
+  const pool = CHALLENGE_POOL.filter((challenge) => PARACHUTE_CHALLENGE || challenge.kind !== "parachute");
+  const n = dayNumber(date);
+  const picked: Challenge[] = [];
+  for (let step = 0; picked.length < DAILY_CHALLENGES && step < 64; step += 1) {
+    // An integer hash of the day and the draw, so tomorrow's three are not today's shifted along by one.
+    let mixed = Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(step + 1, 0x85ebca6b);
+    mixed = Math.imul(mixed ^ (mixed >>> 15), 0x2c1b3c6d);
+    const challenge = pool[((mixed ^ (mixed >>> 13)) >>> 0) % pool.length];
+    if (!picked.some((other) => other.kind === challenge.kind)) picked.push(challenge);
+  }
+  // The hash cannot realistically miss 64 times; if it does, the day is topped up in pool order.
+  for (const challenge of pool) {
+    if (picked.length >= DAILY_CHALLENGES) break;
+    if (!picked.some((other) => other.kind === challenge.kind)) picked.push(challenge);
+  }
+  return picked;
+}
+
+export type ChallengeState = Challenge & { progress: number; done: boolean; claimed: boolean };
+
+/** Today's challenges with a save's progress on them. A save from another day counts as untouched. */
+export function challengeStates(state: SaveState, date: Date): ChallengeState[] {
+  const fresh = state.daily.day !== dayNumber(date);
+  return dailyChallenges(date).map((challenge, i) => {
+    const progress = fresh ? 0 : Math.min(challenge.goal, state.daily.progress[i] ?? 0);
+    return { ...challenge, progress, done: progress >= challenge.goal, claimed: !fresh && state.daily.claimed[i] === true };
+  });
 }
 
 export function streetEvent(date: Date): StreetEvent {
@@ -200,15 +322,67 @@ export class SaveStore {
     return levelOf(this.state.xp);
   }
 
-  /** Adds coins and XP. Returns the new level when this pushed the player up one, otherwise null. */
-  earn(coins: number, xp: number, stat?: "bugs" | "jobs" | "knockouts"): LevelInfo | null {
+  /**
+   * Adds coins and XP. Returns the new level when this pushed the player up, otherwise null. Every level
+   * gained pays `levelReward` coins, already in the wallet when this returns.
+   */
+  earn(coins: number, xp: number, stat?: "bugs" | "jobs" | "knockouts"): LevelUp | null {
     const before = levelOf(this.state.xp).level;
-    const c = Math.max(0, Math.round(coins));
+    const after = levelOf(this.state.xp + Math.max(0, Math.round(xp)));
+    let reward = 0;
+    for (let level = before + 1; level <= after.level; level += 1) reward += levelReward(level);
+    const c = Math.max(0, Math.round(coins)) + reward;
     const stats = { ...this.state.stats, earned: this.state.stats.earned + c };
     if (stat) stats[stat] += 1;
     this.set({ ...this.state, coins: this.state.coins + c, xp: this.state.xp + Math.max(0, Math.round(xp)), stats });
-    const after = levelOf(this.state.xp);
-    return after.level > before ? after : null;
+    return after.level > before ? { ...after, reward } : null;
+  }
+
+  /** Pays `coins` for something that is not an item (a boxing entry fee, a coin for the fountain). False when the wallet is short. */
+  spend(coins: number): boolean {
+    const c = Math.max(0, Math.round(coins));
+    if (this.state.coins < c) return false;
+    this.set({ ...this.state, coins: this.state.coins - c, stats: { ...this.state.stats, spent: this.state.stats.spent + c } });
+    return true;
+  }
+
+  /** Counts a finished bout. Returns true when this win beat rank `tier` for the first time. */
+  recordBout(tier: number, won: boolean): boolean {
+    const boxing = this.state.boxing;
+    const first = won && tier >= boxing.rank;
+    this.set({ ...this.state, boxing: { bouts: boxing.bouts + 1, wins: boxing.wins + (won ? 1 : 0), rank: first ? tier + 1 : boxing.rank } });
+    return first;
+  }
+
+  /**
+   * Counts `amount` toward today's challenges of `kind`. Returns the challenge this completed, or null.
+   * The reward is paid by `claimChallenge`.
+   */
+  progressChallenge(kind: ChallengeKind, date: Date, amount = 1): Challenge | null {
+    const day = dayNumber(date);
+    const fresh = this.state.daily.day !== day;
+    const progress = fresh ? [0, 0, 0] : this.state.daily.progress.slice();
+    const claimed = fresh ? [false, false, false] : this.state.daily.claimed;
+    let finished: Challenge | null = null;
+    let changed = false;
+    dailyChallenges(date).forEach((challenge, i) => {
+      if (challenge.kind !== kind || progress[i] >= challenge.goal) return;
+      progress[i] = Math.min(challenge.goal, progress[i] + Math.max(0, Math.round(amount)));
+      changed = true;
+      if (progress[i] >= challenge.goal) finished = challenge;
+    });
+    if (changed) this.set({ ...this.state, daily: { day, progress, claimed } });
+    return finished;
+  }
+
+  /** Pays out challenge `index` of today when it is done and not yet claimed. Returns the level-up, if any. */
+  claimChallenge(index: number, date: Date): { challenge: Challenge; up: LevelUp | null } | null {
+    const challenge = challengeStates(this.state, date)[index];
+    if (!challenge || !challenge.done || challenge.claimed) return null;
+    const claimed = this.state.daily.claimed.slice();
+    claimed[index] = true;
+    this.set({ ...this.state, daily: { ...this.state.daily, claimed } });
+    return { challenge, up: this.earn(challenge.coins, challenge.xp) };
   }
 
   /** Takes coins away (a fine). Never goes below zero. Returns what was actually taken. */
@@ -239,7 +413,8 @@ export class SaveStore {
    * Pays out the commits that have not been paid yet. The first visit pays the last week; later visits
    * pay every day since, and top up today when more commits have landed since the last payout.
    */
-  payday(year: YearStats): PayReport {
+  payday(year: YearStats, date: Date = new Date()): PayReport {
+    const streak = this.login(date);
     const days = year.days;
     const first = this.state.paidThrough === "";
     const newest = days.length ? days[days.length - 1] : null;
@@ -268,7 +443,18 @@ export class SaveStore {
         stats: { ...this.state.stats, earned: this.state.stats.earned + coins },
       });
     }
-    return { days: paid, coins, today: newest ? { date: newest.date, count: newest.count, coins: newest.count * COINS_PER_COMMIT } : null, first };
+    return { days: paid, coins, today: newest ? { date: newest.date, count: newest.count, coins: newest.count * COINS_PER_COMMIT } : null, first, streak };
+  }
+
+  /** Counts today toward the login streak and pays its bonus, once per calendar day. */
+  private login(date: Date): LoginStreak {
+    const day = dayNumber(date);
+    const last = this.state.streak;
+    if (last.day === day) return { days: Math.max(1, last.days), coins: 0 };
+    const days = last.day === day - 1 ? last.days + 1 : 1;
+    const coins = STREAK_COINS_PER_DAY * Math.min(days, STREAK_CAP);
+    this.set({ ...this.state, coins: this.state.coins + coins, streak: { day, days }, stats: { ...this.state.stats, earned: this.state.stats.earned + coins } });
+    return { days, coins };
   }
 }
 

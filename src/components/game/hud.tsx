@@ -6,7 +6,9 @@ import {
   CalendarDays,
   Camera,
   Coffee,
+  Coins,
   DoorOpen,
+  Dumbbell,
   ExternalLink,
   Footprints,
   GitPullRequest,
@@ -16,7 +18,9 @@ import {
   Newspaper,
   Package,
   Pause,
+  Plane,
   Play,
+  Shirt,
   Sparkles,
   Star,
   Utensils,
@@ -36,6 +40,8 @@ import { PITCH, ROAD } from "@/game/layout";
 import type { BuildingInfo, DayTime, HudState, StallKind, WeatherMode } from "@/game/types";
 import { islandRect, regionRect, type WorldMap } from "@/game/world-map";
 import styles from "./game.module.css";
+import { drawPlaneMark } from "./map-glyphs";
+import systems from "./systems.module.css";
 import { TouchControls, type DriveControls } from "./touch-controls";
 import { WeatherSwitch } from "./weather-switch";
 
@@ -59,6 +65,10 @@ type Props = {
   onPhoto: () => void;
   /** Opens the stall in `hud.stall`. */
   onShop: () => void;
+  /** Steps into the boxing ring beside the player (`hud.ring`). */
+  onBox: () => void;
+  /** Tosses a coin into the fountain beside the player (`hud.fountain`). */
+  onToss: () => void;
   onWeather: (mode: WeatherMode) => void;
   onDayTime: (time: DayTime) => void;
   /** Today's street event. */
@@ -70,6 +80,7 @@ const STALL_ACTION: Record<StallKind, { label: string; icon: LucideIcon }> = {
   snacks: { label: "Buy snacks", icon: Utensils },
   gear: { label: "Gear shop", icon: Wrench },
   jobs: { label: "PR desk", icon: GitPullRequest },
+  boutique: { label: "Wardrobe", icon: Shirt },
 };
 
 const BUFF: Record<BuffId, { label: string; icon: LucideIcon }> = {
@@ -115,7 +126,7 @@ function Wallet({ coins, level }: { coins: number; level: LevelInfo }) {
   }
   const share = level.need > 0 ? clamp01(level.into / level.need) : 0;
   return (
-    <div className={styles.wallet} role="status" aria-label={`${coins} coins. Level ${level.level}, ${level.title}, ${level.into} of ${level.need} XP`}>
+    <div className={styles.wallet} data-guide="wallet" role="status" aria-label={`${coins} coins. Level ${level.level}, ${level.title}, ${level.into} of ${level.need} XP`}>
       <span className={styles.coins}>
         <Coin size={18} />
         <b key={`coins-${delta?.id ?? 0}`} className={delta ? styles.coinBump : undefined}>
@@ -172,6 +183,7 @@ function Radar({ hud, world, palette }: { hud: HudState; world: WorldMap; palett
       if (visible(rect)) fill(rect);
     }
     for (const bridge of world.bridges) if (visible(bridge)) fill(bridge);
+    for (const field of world.airfields) if (visible(field.rect)) fill(field.rect);
     for (const region of world.regions) {
       const rect = regionRect(region);
       if (!visible(rect)) continue;
@@ -194,6 +206,13 @@ function Radar({ hud, world, palette }: { hud: HudState; world: WorldMap; palett
       for (let j = Math.max(island.bz0, Math.floor((hud.z - halfH) / PITCH)); j <= Math.min(island.bz0 + island.h, Math.ceil((hud.z + halfH) / PITCH)); j += 1) {
         ctx.fillRect(sx(rect.x0), sz(j * PITCH), (rect.x1 - rect.x0) * RADAR, ROAD * RADAR);
       }
+    }
+    // Airfields carry a plane mark; one that is off the radar but close sticks to its edge.
+    for (const field of world.airfields) {
+      const fx = sx(field.x);
+      const fz = sz(field.z);
+      if (fx < -MAP_W || fx > MAP_W * 2 || fz < -MAP_H || fz > MAP_H * 2) continue;
+      drawPlaneMark(ctx, Math.max(7, Math.min(MAP_W - 7, fx)), Math.max(7, Math.min(MAP_H - 7, fz)), 5.5);
     }
     if (hud.phase !== "done" && hud.targetDistance > 0) {
       const tx = Math.max(5, Math.min(MAP_W - 5, sx(hud.targetX)));
@@ -306,6 +325,8 @@ export function Hud({
   onTaunt,
   onPhoto,
   onShop,
+  onBox,
+  onToss,
   onWeather,
   onDayTime,
   event,
@@ -314,8 +335,27 @@ export function Hud({
   const seconds = hud.timeLeft === null ? 0 : Math.ceil(hud.timeLeft);
   const urgent = mission && seconds <= 8;
   const share = hud.monthTotal > 0 ? hud.monthCollected / hud.monthTotal : 0;
-  const footLabel = hud.onFoot ? (hud.nearCar ? "Get in" : "Find car") : "Step out";
+  const flying = hud.air !== "none";
+  // One button covers getting in and out of the car and everything about the plane.
+  const footLabel =
+    hud.air === "plane" ? "Jump" : hud.air === "fall" ? "Open chute" : hud.air === "taxi" ? "Get out" : hud.nearPlane ? "Fly" : hud.onFoot ? (hud.nearCar ? "Get in" : "Find car") : "Step out";
+  const footHint =
+    hud.air === "plane"
+      ? "Jump out of the plane"
+      : hud.air === "fall"
+        ? "Open the parachute"
+        : hud.air === "taxi"
+          ? "Climb out of the plane"
+          : hud.nearPlane
+            ? "Climb into the plane"
+            : hud.onFoot
+              ? hud.nearCar
+                ? "Get back in the car"
+                : "Where is my car?"
+              : "Step out of the car";
   const canEnter = hud.nearby !== null || (hud.talk?.login ?? null) !== null;
+  // Next to a building with no card open, E still walks in: a quiet hint says so, and nothing else pops up.
+  const door = hud.nearby === null ? hud.door : null;
   const health = clamp01(hud.health);
   const charge = clamp01(hud.charge);
   const heat = Math.max(0, Math.min(3, Math.ceil(hud.heat)));
@@ -333,7 +373,7 @@ export function Hud({
     <div className={styles.layer} onClickCapture={releaseFocus}>
       <div className={styles.hudGrid}>
         <div className={styles.hudLeft} data-job={job !== null}>
-          <div className={`${styles.chip} ${styles.mission} ${urgent ? styles.urgent : ""}`} role="status">
+          <div className={`${styles.chip} ${styles.mission} ${urgent ? styles.urgent : ""}`} data-guide="mission" role="status">
             <span className={styles.mono}>
               {MONTH_SHORT[hud.month]} · {hud.weather}
             </span>
@@ -352,7 +392,7 @@ export function Hud({
             ) : hud.phase === "roam" ? (
               <strong>
                 {metres(hud.targetDistance)}
-                <small>{job ? "to the drop-off" : "to the gate"}</small>
+                <small>{hud.landingDistance !== null ? "to the landing ring" : job ? "to the drop-off" : "to the gate"}</small>
               </strong>
             ) : (
               <strong>Year done</strong>
@@ -360,7 +400,7 @@ export function Hud({
             <span className={`${styles.mono} ${styles.district}`}>{hud.district}</span>
           </div>
 
-          <button type="button" className={`${styles.glass} ${styles.map}`} onClick={onMap} aria-label={`Open the world map. You are in ${hud.district}, ${hud.island}`}>
+          <button type="button" className={`${styles.glass} ${styles.map}`} data-guide="radar" onClick={onMap} aria-label={`Open the world map. You are in ${hud.district}, ${hud.island}`}>
             <Radar hud={hud} world={world} palette={palette} />
             <span className={styles.pips} aria-hidden>
               {hud.monthStates.map((state, month) => (
@@ -398,7 +438,7 @@ export function Hud({
           <Wallet coins={hud.coins} level={hud.level} />
 
           <div className={styles.buttons}>
-            <button type="button" className={styles.iconBtn} onClick={onPause} aria-label={hud.paused ? "Resume" : "Pause and menu"}>
+            <button type="button" className={styles.iconBtn} data-guide="pause" onClick={onPause} aria-label={hud.paused ? "Resume" : "Pause and menu"}>
               {hud.paused ? <Play size={18} aria-hidden /> : <Pause size={18} aria-hidden />}
             </button>
             <button type="button" className={styles.iconBtn} onClick={onMute} aria-label={muted ? "Sound on" : "Mute"} aria-pressed={muted}>
@@ -473,6 +513,13 @@ export function Hud({
         <div className={styles.hudCentre}>
           {hud.nearby ? <BuildingCard key={hud.nearby.id} info={hud.nearby} onClose={onDismissCard} onEnter={onEnter} /> : null}
 
+          {door && !coarse ? (
+            <button type="button" className={systems.doorHint} onClick={onEnter} aria-label={`Enter ${door}`}>
+              <kbd>E</kbd>
+              <span>Enter {door}</span>
+            </button>
+          ) : null}
+
           {hud.talk ? (
             <div key={hud.talk.id} className={styles.talk} role="status">
               <span className={styles.mono}>{hud.talk.login ? `@${hud.talk.login}` : "Passer-by"}</span>
@@ -494,11 +541,49 @@ export function Hud({
         </div>
       ) : null}
 
+      {flying ? (
+        <div className={styles.flight} aria-label={`Altitude ${hud.altitude} metres, airspeed ${hud.airspeed} kilometres per hour`}>
+          <span>
+            <small>Alt</small>
+            <b>{hud.altitude}</b>
+            <small>m</small>
+          </span>
+          <span>
+            <small>Air</small>
+            <b>{hud.airspeed}</b>
+            <small>km/h</small>
+          </span>
+          {hud.dropping ? <em>Jump when ready</em> : hud.landingDistance !== null && (hud.air === "fall" || hud.air === "chute") ? <em>Ring {metres(hud.landingDistance)}</em> : null}
+        </div>
+      ) : null}
+
       <div className={`${styles.actionRow} ${coarse ? styles.actionRowTouch : ""}`}>
         {canEnter ? (
           <button type="button" className={`${styles.action} ${styles.actionHot}`} onClick={onEnter} aria-label={hud.nearby ? "Enter the building" : "Visit profile"}>
             <DoorOpen size={18} aria-hidden />
             <span>Enter</span>
+          </button>
+        ) : door && coarse ? (
+          <button type="button" className={systems.enterPill} onClick={onEnter} aria-label={`Enter ${door}`}>
+            <DoorOpen size={14} aria-hidden />
+            <span>Enter</span>
+          </button>
+        ) : null}
+        {hud.ring ? (
+          <button type="button" className={`${styles.action} ${styles.actionHot}`} onClick={onBox} aria-label="Step into the boxing ring">
+            <Dumbbell size={18} aria-hidden />
+            <span>{coarse ? "Box" : "E · Box"}</span>
+          </button>
+        ) : null}
+        {hud.fountain ? (
+          <button
+            type="button"
+            className={`${styles.action} ${hud.fountain.wait > 0 ? "" : styles.actionHot}`}
+            onClick={onToss}
+            aria-label={hud.fountain.wait > 0 ? `Toss a coin into the fountain. Ready in ${hud.fountain.wait} seconds` : `Toss a coin into the fountain for ${hud.fountain.cost} coins`}
+          >
+            <Coins size={18} aria-hidden />
+            <span>{hud.fountain.wait > 0 ? `Wish · ${hud.fountain.wait}s` : `Toss a coin · ${hud.fountain.cost}`}</span>
           </button>
         ) : null}
         {stall && StallIcon && hud.stall ? (
@@ -513,9 +598,9 @@ export function Hud({
             <span>Taunt</span>
           </button>
         ) : null}
-        {hud.phase !== "done" ? (
-          <button type="button" className={styles.action} onClick={onFoot} aria-label={hud.onFoot ? (hud.nearCar ? "Get back in the car" : "Where is my car?") : "Step out of the car"}>
-            <Footprints size={18} aria-hidden />
+        {hud.phase !== "done" && hud.air !== "chute" ? (
+          <button type="button" className={`${styles.action} ${flying || hud.nearPlane ? styles.actionHot : ""}`} data-guide="foot" onClick={onFoot} aria-label={footHint}>
+            {flying || hud.nearPlane ? <Plane size={18} aria-hidden /> : <Footprints size={18} aria-hidden />}
             <span>{footLabel}</span>
           </button>
         ) : null}
@@ -526,16 +611,28 @@ export function Hud({
       </div>
 
       {coarse ? (
-        <TouchControls controls={controls} boost={hud.boost} boosting={hud.boosting} charge={charge} onFoot={hud.onFoot} />
+        <TouchControls controls={controls} boost={hud.boost} boosting={hud.boosting} charge={charge} onFoot={hud.onFoot} air={hud.air} />
       ) : (
         <div className={styles.bottom}>
-          <div className={styles.status}>
+          <div className={styles.status} data-guide="keys">
             <span className={styles.speed}>
-              {hud.speed}
+              {flying ? hud.airspeed : hud.speed}
               <small>KM/H</small>
             </span>
             <span className={`${styles.mono} ${styles.hint}`}>
-              {hud.onFoot ? (
+              {hud.air === "taxi" ? (
+                "W throttle up and take off · S brake · A/D steer · F climb out when stopped"
+              ) : hud.air === "plane" ? (
+                hud.dropping ? (
+                  "F jump when ready · the plane flies itself to the drop"
+                ) : (
+                  "W climb · S descend and land · A/D bank · F jump out · M map"
+                )
+              ) : hud.air === "fall" ? (
+                "A/D steer · W track forward · S slow · Space or F open the parachute"
+              ) : hud.air === "chute" ? (
+                "A/D steer · W dive · S flare · land in the glowing ring for a bonus"
+              ) : hud.onFoot ? (
                 "WASD walk · Shift run · Space zap · Q taunt · E shop/enter · F car"
               ) : (
                 <>
@@ -545,9 +642,19 @@ export function Hud({
               )}
             </span>
           </div>
-          {hud.onFoot ? (
+          {flying ? (
+            hud.air === "plane" || hud.air === "fall" ? (
+              <button type="button" data-guide="boost" className={`${styles.flare} ${styles.flareReady}`} style={{ ["--fill" as string]: "1" }} onClick={onFoot} aria-label={footHint}>
+                <span>
+                  <b>{hud.air === "plane" ? "Jump" : "Chute"}</b>
+                  {hud.air === "plane" ? "F" : "Space"}
+                </span>
+              </button>
+            ) : null
+          ) : hud.onFoot ? (
             <button
               type="button"
+              data-guide="boost"
               className={`${styles.flare} ${styles.zap} ${charge >= SHOT ? styles.zapReady : ""}`}
               style={{ ["--fill" as string]: String(charge) }}
               onClick={onFire}
@@ -561,6 +668,7 @@ export function Hud({
           ) : (
             <button
               type="button"
+              data-guide="boost"
               className={`${styles.flare} ${hud.boost >= 1 / 3 && !hud.boosting ? styles.flareReady : ""}`}
               style={{ ["--fill" as string]: String(hud.boost) }}
               onClick={controls.boost}

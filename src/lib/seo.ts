@@ -67,7 +67,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Is it free, and do I need to sign in?",
-    a: "It is free and there is no sign-in. Type any GitHub username. Only public data is used: the contribution calendar, public profile and public repositories.",
+    a: "It is free and no sign-in is needed. Type any GitHub username and it reads public data: the contribution calendar, public profile and public repositories.",
   },
   {
     q: "Does it include private contributions?",

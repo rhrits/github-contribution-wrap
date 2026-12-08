@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { WrapApp } from "./wrap-app";
+import { authEnabled } from "@/lib/auth/config";
 import { isValidUsername, normalizeUsername } from "@/lib/github/username";
 import { AUTHOR, GEO, OG_SIZE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_YEAR, ogImagePath } from "@/lib/seo";
 
@@ -28,5 +29,6 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
 }
 
 export default async function Home({ searchParams }: { searchParams: Search }) {
-  return <WrapApp initialUsername={cleanUsername((await searchParams).u)} />;
+  // Read per request (the page is dynamic), so setting the three auth variables needs no code change.
+  return <WrapApp initialUsername={cleanUsername((await searchParams).u)} authEnabled={authEnabled()} />;
 }

@@ -1,6 +1,6 @@
 # WRAP. — GitHub Wrapped 2026
 
-> Free GitHub Wrapped and developer year-in-review app at https://githubwrap.coderscookies.com. Enter any GitHub username to get your year in review. No sign-in, public data only. Built in India by Hritik Raj (@rhrits).
+> Free GitHub Wrapped and developer year-in-review app at https://githubwrap.coderscookies.com. Enter any GitHub username to get your year in review. No sign-in needed, public data by default. Built in India by Hritik Raj (@rhrits).
 
 WRAP. ("The Commit Almanac") reads a public GitHub contribution calendar and tells the year as a weather forecast: contributions are rain, streaks are heatwaves, the busiest day is the big storm, the best month is the rainy season and zero-contribution days are clear skies.
 

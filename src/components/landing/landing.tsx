@@ -3,6 +3,7 @@
 import { ArrowRight, AtSign, Cpu, Gamepad2, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { FAQ } from "@/lib/seo";
 import { useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { AccountPanel, type AuthUi } from "@/components/auth/account";
 import { Credit } from "@/components/brand/credit";
 import { Wordmark } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,8 @@ type LandingProps = {
   onOpenAi?: () => void;
   /** Loads a username and goes straight into Git GTA. Falls back to `onSubmit` when not wired. */
   onPlayGame?: (username: string) => void;
+  /** Optional GitHub sign-in; absent when the site has none configured. */
+  auth?: AuthUi;
 };
 
 const EXAMPLES = ["torvalds", "gaearon", "sindresorhus", "rhrits"];
@@ -76,7 +79,7 @@ function SizesVignette() {
 
 const VIGNETTES = { story: StoryVignette, studio: StudioVignette, sizes: SizesVignette };
 
-export function Landing({ initialUsername = "", loading, error, onSubmit, onOpenAi, onPlayGame }: LandingProps) {
+export function Landing({ initialUsername = "", loading, error, onSubmit, onOpenAi, onPlayGame, auth }: LandingProps) {
   const [value, setValue] = useState(initialUsername);
   const [localError, setLocalError] = useState<string | null>(null);
   /** The visitor pressed "Play Git GTA" before typing a username. */
@@ -222,7 +225,7 @@ export function Landing({ initialUsername = "", loading, error, onSubmit, onOpen
                 ) : null}
                 <div className={styles.perf} aria-hidden="true" />
                 <p className={["t-label", styles.stub].join(" ")}>
-                  <Lock size={12} aria-hidden="true" /> Public data only · no sign-in
+                  <Lock size={12} aria-hidden="true" /> {auth ? "Public data only · sign-in optional" : "Public data only · no sign-in"}
                 </p>
               </div>
             </form>
@@ -256,6 +259,17 @@ export function Landing({ initialUsername = "", loading, error, onSubmit, onOpen
                 <span className={styles.aiTitle}>No GitHub? Wrap your AI year</span>
                 <ArrowRight size={20} aria-hidden="true" className={styles.aiGo} />
               </button>
+            ) : null}
+
+            {auth ? (
+              <AccountPanel
+                auth={auth}
+                className={styles.account}
+                onOpenMine={(login) => {
+                  setValue(login);
+                  submit(login, false);
+                }}
+              />
             ) : null}
           </div>
 
@@ -341,7 +355,10 @@ export function Landing({ initialUsername = "", loading, error, onSubmit, onOpen
             ))}
           </ol>
           <p className={styles.privacy}>
-            <Lock size={14} aria-hidden="true" /> Public data only. No sign-in, nothing stored.
+            <Lock size={14} aria-hidden="true" />{" "}
+            {auth
+              ? "Public data unless you sign in. Sign-in is optional, and nothing is stored on our servers."
+              : "Public data only. No sign-in, nothing stored."}
           </p>
         </section>
 

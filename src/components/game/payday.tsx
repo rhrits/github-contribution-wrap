@@ -3,7 +3,8 @@
 import { CalendarDays, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { MONTH_SHORT } from "@/lib/wrap/stats";
-import { levelOf, type PayReport, type SaveState, type StreetEvent } from "@/game/economy";
+import { dailyChallenges, levelOf, type PayReport, type SaveState, type StreetEvent } from "@/game/economy";
+import { StreakLine } from "./challenges";
 import styles from "./game.module.css";
 import { Coin } from "./hud";
 import o from "./overlays.module.css";
@@ -35,6 +36,7 @@ function commits(count: number) {
 /** The pay slip shown when the game opens: real commits turned into coins, one line per day. */
 export function Payday({ report, save, event, login, onClose }: Props) {
   const [todayIso] = useState(localIso);
+  const [now] = useState(() => new Date());
   const level = levelOf(save.xp);
   const today = report.today;
   const todayLabel = today ? (today.date === todayIso ? "Today" : shortDay(today.date)) : "Today";
@@ -108,6 +110,8 @@ export function Payday({ report, save, event, login, onClose }: Props) {
             </small>
           </div>
         </div>
+
+        <StreakLine streak={report.streak} challenges={dailyChallenges(now).map((challenge) => challenge.title)} />
 
         <p className={o.slipEvent} data-quiet={quiet}>
           {quiet ? <CalendarDays size={16} aria-hidden /> : <Sparkles size={16} aria-hidden />}

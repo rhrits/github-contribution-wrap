@@ -1,6 +1,10 @@
-/** Loader behind /api/github/pulse: trending and rising repositories, public events, blog news. */
+/**
+ * Loader behind /api/github/pulse: trending, rising and AI repositories, public events, blog and changelog
+ * news, releases and Hacker News. Every source is cached on its own and may fail without breaking the rest.
+ */
 
 import { USER_AGENT, WorldError, githubFetch, githubToken, isRateLimited, list, readJson, record, str } from "./client";
+import { fetchAiStories, fetchChangelog, fetchFrontPage, fetchReleases } from "./feeds";
 import { decodeEntities, truncate } from "./readme";
 import type { Pulse, PulseEvent, PulseNews, RepoSummary } from "./types";
 import { repoSummary } from "./user";
@@ -218,27 +222,80 @@ async function fetchNews(): Promise<PulseNews[]> {
   return parseFeed(await response.text());
 }
 
+// --- AI beat ---
+
+const AI_TOPICS = ["ai", "llm", "ai-agents"];
+
+/** Young repositories tagged with an AI topic, most stars first. Rejects only when every search failed. */
+async function fetchAiRepos(token: string | null, now: number): Promise<RepoSummary[]> {
+  const since = isoDay(45 * DAY_MS, now);
+  const settled = await Promise.allSettled(AI_TOPICS.map((topic) => searchRepos(`topic:${topic} created:>${since}`, token)));
+  const failures = settled.filter((result) => result.status === "rejected");
+  if (failures.length === settled.length) throw new SourceFailure(failures.some((result) => result.reason instanceof SourceFailure && result.reason.limited));
+  const seen = new Set<string>();
+  const out: RepoSummary[] = [];
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue;
+    for (const repo of result.value) {
+      const key = repo.fullName.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(repo);
+    }
+  }
+  return out.sort((a, b) => b.stars - a.stars).slice(0, MAX_REPOS);
+}
+
+// --- Last good copy of each source ---
+
+const STALE_MS = 6 * 3_600_000;
+const lastGood = new Map<string, { at: number; rows: unknown[] }>();
+
+/**
+ * The rows a source just returned, or its last good rows (for up to six hours) when it failed or came back
+ * empty, so one flaky upstream does not blank a tab. The copy lives in this server instance only.
+ */
+function settle<T>(key: string, result: PromiseSettledResult<T[]>, now: number): T[] {
+  if (result.status === "fulfilled" && result.value.length) {
+    lastGood.set(key, { at: now, rows: result.value });
+    return result.value;
+  }
+  const kept = lastGood.get(key);
+  return kept && now - kept.at < STALE_MS ? (kept.rows as T[]) : [];
+}
+
 export async function loadPulse(options: { token?: string | null; now?: number } = {}): Promise<Pulse> {
   const token = options.token === undefined ? githubToken() : options.token;
   const now = options.now ?? Date.now();
-  const [trending, rising, events, news] = await Promise.allSettled([
+  const [trending, rising, events, news, releases, changelog, hn, aiRepos, aiStories] = await Promise.allSettled([
     searchRepos(`created:>${isoDay(30 * DAY_MS, now)}`, token),
     searchRepos(`pushed:>${isoDay(7 * DAY_MS, now)} stars:>5000 archived:false`, token),
     fetchEvents(token),
     fetchNews(),
+    fetchReleases(),
+    fetchChangelog(),
+    fetchFrontPage(),
+    fetchAiRepos(token, now),
+    fetchAiStories(now),
   ]);
-  const results = [trending, rising, events, news];
-  if (results.every((result) => result.status === "rejected")) {
+  const results = [trending, rising, events, news, releases, changelog, hn, aiRepos, aiStories];
+  const pulse: Pulse = {
+    fetchedAt: new Date(now).toISOString(),
+    releases: settle("releases", releases, now),
+    changelog: settle("changelog", changelog, now),
+    hn: settle("hn", hn, now),
+    ai: { repos: settle("aiRepos", aiRepos, now), stories: settle("aiStories", aiStories, now) },
+    trending: settle("trending", trending, now),
+    rising: settle("rising", rising, now),
+    events: settle("events", events, now),
+    news: settle("news", news, now),
+  };
+  const empty = [pulse.releases, pulse.changelog, pulse.hn, pulse.ai.repos, pulse.ai.stories, pulse.trending, pulse.rising, pulse.events, pulse.news].every((rows) => rows.length === 0);
+  if (empty && results.every((result) => result.status === "rejected")) {
     const limited = results.some((result) => result.status === "rejected" && result.reason instanceof SourceFailure && result.reason.limited);
     throw limited
       ? new WorldError(429, "GitHub is rate limiting this site right now. Try again in a few minutes.")
       : new WorldError(502, "Could not reach GitHub. Try again in a moment.");
   }
-  return {
-    fetchedAt: new Date(now).toISOString(),
-    trending: trending.status === "fulfilled" ? trending.value : [],
-    rising: rising.status === "fulfilled" ? rising.value : [],
-    events: events.status === "fulfilled" ? events.value : [],
-    news: news.status === "fulfilled" ? news.value : [],
-  };
+  return pulse;
 }

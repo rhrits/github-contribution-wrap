@@ -1,0 +1,770 @@
+/* Git GTA gameplay systems: the door hint, the boxing HUD, daily challenges, the settings switch. */
+
+/* ---- door hint ---- */
+
+.doorHint {
+  appearance: none;
+  cursor: pointer;
+  pointer-events: auto;
+  max-width: min(300px, 100%);
+  min-height: 30px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 236, 221, 0.35);
+  background: rgba(23, 19, 31, 0.5);
+  color: #f3ecdd;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.doorHint kbd {
+  font: inherit;
+  font-weight: 700;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  text-align: center;
+  background: #f3ecdd;
+  color: #1f1a2e;
+}
+
+.doorHint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doorHint:focus-visible,
+.enterPill:focus-visible {
+  outline: 3px solid var(--g-accent-4);
+  outline-offset: 2px;
+}
+
+/* Touch: a quiet pill in the action row. The tap target is 44px tall, the pill inside it is slimmer. */
+.enterPill {
+  appearance: none;
+  cursor: pointer;
+  pointer-events: auto;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 236, 221, 0.4);
+  background: rgba(23, 19, 31, 0.5);
+  color: #f3ecdd;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  touch-action: manipulation;
+}
+
+/* ---- boxing HUD ---- */
+
+.ringTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.corner {
+  display: grid;
+  gap: 3px;
+  color: #fff7e6;
+  filter: drop-shadow(1px 1px 0 rgba(31, 26, 46, 0.6));
+}
+
+.corner[data-side="right"] {
+  text-align: right;
+}
+
+.cornerName {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hp,
+.stamina {
+  display: block;
+  border: 1.5px solid #fff7e6;
+  border-radius: 4px;
+  background: rgba(23, 19, 31, 0.6);
+  overflow: hidden;
+}
+
+.hp {
+  height: 14px;
+}
+
+.stamina {
+  height: 7px;
+  width: 70%;
+}
+
+.corner[data-side="right"] .stamina {
+  margin-left: auto;
+}
+
+.hp i,
+.stamina i {
+  display: block;
+  height: 100%;
+  transition: width 140ms ease-out;
+}
+
+.corner[data-side="right"] i {
+  margin-left: auto;
+}
+
+.hp i {
+  background: linear-gradient(180deg, #ff8f8f, #e5383b);
+}
+
+.hp[data-low="true"] i {
+  background: linear-gradient(180deg, #ffd0d0, #ff3b3b);
+}
+
+.stamina i {
+  background: linear-gradient(180deg, #fff0a8, #ffc93f);
+}
+
+.bell {
+  min-width: 78px;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 4px 10px 5px;
+  background: var(--g-paper);
+  color: var(--g-paper-ink);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 var(--g-accent-2);
+}
+
+.bell strong {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.ringTools {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 62px);
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.forfeit {
+  appearance: none;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(243, 236, 221, 0.4);
+  background: rgba(23, 19, 31, 0.5);
+  color: #f3ecdd;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.forfeit:focus-visible,
+.punch:focus-visible,
+.rank:focus-visible,
+.switch:focus-visible {
+  outline: 3px solid var(--g-accent-4);
+  outline-offset: 2px;
+}
+
+/* The rival's punch is on its way: the warning sits on their side of the screen. */
+.tell {
+  position: absolute;
+  top: 24%;
+  right: 8%;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: #e5383b;
+  color: #fff7e6;
+  border: 2px solid #fff7e6;
+  box-shadow: 3px 3px 0 rgba(31, 26, 46, 0.6);
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(20px, 6vw, 32px);
+  line-height: 1;
+  animation: tellIn 120ms ease-out both;
+}
+
+.tell[data-move="hook"] {
+  background: #b0182b;
+}
+
+.tell small {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tell[data-open="true"] {
+  background: #2f9e6b;
+}
+
+.callout {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translateX(-50%);
+  padding: 0 12px;
+  white-space: nowrap;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(24px, 7vw, 40px);
+  line-height: 1;
+  color: #fff7e6;
+  text-shadow: 3px 3px 0 rgba(31, 26, 46, 0.55);
+  animation: callout 1.3s ease-out both;
+}
+
+@keyframes tellIn {
+  from {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes callout {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.9);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(1);
+  }
+}
+
+.ringPads {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.padGroup {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.punch {
+  appearance: none;
+  cursor: pointer;
+  pointer-events: auto;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  border: 2px solid #fff7e6;
+  background: rgba(23, 19, 31, 0.55);
+  color: #fff7e6;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.punch small {
+  font-size: 9px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.punch:active,
+.punch[data-down="true"] {
+  transform: scale(0.94);
+  background: rgba(255, 247, 230, 0.3);
+}
+
+.punchJab {
+  background: var(--g-accent);
+  color: var(--g-on-accent);
+  border-color: var(--g-paper-ink);
+  width: 84px;
+  height: 84px;
+}
+
+.punchHook {
+  background: #e5383b;
+}
+
+.ringHint {
+  position: absolute;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 420px);
+  text-align: center;
+  color: #fff7e6;
+  text-shadow: 1px 1px 0 rgba(31, 26, 46, 0.7);
+}
+
+.ringCard {
+  position: absolute;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(460px, calc(100% - 20px));
+  max-height: calc(100% - 150px);
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  display: grid;
+  gap: 10px;
+  pointer-events: auto;
+  touch-action: pan-y;
+  background: var(--g-paper);
+  color: var(--g-paper-ink);
+  border: 1.5px solid var(--g-paper-ink);
+  border-radius: 8px;
+  box-shadow: 4px 4px 0 var(--g-accent-2);
+}
+
+.ringCard h2 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.ringCard p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.ranks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rank {
+  appearance: none;
+  cursor: pointer;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+  text-align: left;
+  border-radius: 6px;
+  border: 1.5px solid rgba(31, 26, 46, 0.35);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.rank[aria-pressed="true"] {
+  border-color: var(--g-paper-ink);
+  background: rgba(31, 26, 46, 0.08);
+  box-shadow: 2px 2px 0 var(--g-accent);
+}
+
+.rank:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.rank b {
+  font-weight: 600;
+}
+
+.rankMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ringActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ringActions > * {
+  flex: 1 1 130px;
+}
+
+.leave {
+  appearance: none;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--g-paper-ink);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.leave:focus-visible {
+  outline: 3px solid var(--g-accent-4);
+  outline-offset: 2px;
+}
+
+.prize {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+/* ---- daily challenges ---- */
+
+.challenges {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.challenge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 247, 230, 0.28);
+  background: rgba(23, 19, 31, 0.3);
+}
+
+.challenge[data-done="true"] {
+  border-color: var(--g-accent);
+}
+
+.challengeTitle {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.challengeReward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.challengeBar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(23, 19, 31, 0.45);
+  overflow: hidden;
+}
+
+.challengeBar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--g-accent);
+  transition: width 200ms ease-out;
+}
+
+.claim {
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+/* The login streak on the pay slip. */
+.streak {
+  display: grid;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1.5px dashed rgba(31, 26, 46, 0.4);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.streak p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+}
+
+.streak small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.8;
+}
+
+.streak b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.streakDays {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.streakDays i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+}
+
+.streakDays i[data-on="true"] {
+  background: var(--g-accent);
+}
+
+/* ---- settings switch ---- */
+
+.switch {
+  appearance: none;
+  cursor: pointer;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid rgba(243, 236, 221, 0.35);
+  background: rgba(23, 19, 31, 0.3);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.switch small {
+  display: block;
+  opacity: 0.75;
+  font-size: 11px;
+}
+
+.switchTrack {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  background: rgba(23, 19, 31, 0.4);
+}
+
+.switchTrack::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: currentColor;
+  transition: transform 140ms ease;
+}
+
+.switch[aria-checked="true"] .switchTrack {
+  background: var(--g-accent);
+}
+
+.switch[aria-checked="true"] .switchTrack::after {
+  transform: translateX(18px);
+}
+
+@media (max-width: 720px) {
+  .ringHint {
+    display: none;
+  }
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  /* The pay slip has no height to spare here: the streak keeps to one line. */
+  .streak {
+    padding: 2px 8px;
+  }
+
+  .streak small,
+  .streakDays {
+    display: none;
+  }
+
+  .ringCard {
+    max-height: calc(100% - 70px);
+    width: min(560px, calc(100% - 20px));
+  }
+
+  .ranks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .punch {
+    width: 60px;
+    height: 60px;
+  }
+
+  .punchJab {
+    width: 68px;
+    height: 68px;
+  }
+
+  .ringTools {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+  }
+}
+
+@keyframes calloutHold {
+  0%,
+  95% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tell {
+    animation: none;
+  }
+
+  /* Still shown for the same time, without the slide. */
+  .callout {
+    animation: calloutHold 1.3s linear both;
+  }
+
+  .hp i,
+  .stamina i,
+  .challengeBar i,
+  .switchTrack::after {
+    transition: none;
+  }
+}
+
+/* ---- mobile pass: boxing pads on a narrow phone ---- */
+
+/* Five pads do not fit one row at 360px: Guard moves above Jab, and every pad slims down a little. */
+@media (max-width: 480px) {
+  .ringPads {
+    gap: 8px;
+  }
+
+  .padGroup {
+    gap: 8px;
+  }
+
+  .punch {
+    width: 64px;
+    height: 64px;
+  }
+
+  .punchJab {
+    width: 76px;
+    height: 76px;
+  }
+
+  .padGroup:last-child {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: end;
+    align-items: end;
+  }
+
+  .padGroup:last-child > .punch:first-child {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .padGroup:last-child > .punchHook {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .padGroup:last-child > .punchJab {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}

@@ -30,6 +30,12 @@ export interface AudioController {
     coin(): void;
     thunder(): void;
     ouch(): void;
+    prop(): void;
+    wind(): void;
+    chute(): void;
+    punch(heavy: boolean): void;
+    bell(): void;
+    splash(): void;
   };
 }
 
@@ -53,6 +59,12 @@ const SFX_GAP: Record<SfxKind, number> = {
   coin: 0.2,
   thunder: 1.5,
   ouch: 0.25,
+  prop: 0.6,
+  wind: 0.5,
+  chute: 0.3,
+  punch: 0.05,
+  bell: 0.5,
+  splash: 0.2,
 };
 
 type Playback = {
@@ -101,6 +113,12 @@ class WebAudioController implements AudioController {
     coin: () => this.fire("coin"),
     thunder: () => this.fire("thunder"),
     ouch: () => this.fire("ouch"),
+    prop: () => this.fire("prop"),
+    wind: () => this.fire("wind"),
+    chute: () => this.fire("chute"),
+    punch: (heavy) => this.fire("punch", heavy ? 1 : 0),
+    bell: () => this.fire("bell"),
+    splash: () => this.fire("splash"),
   };
 
   async unlock(): Promise<void> {

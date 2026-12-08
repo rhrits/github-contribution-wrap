@@ -22,12 +22,13 @@ type Props = {
   rewardRange?: [number, number];
 };
 
-const KIND_LABEL: Record<StallKind, string> = { chai: "Chai stall", snacks: "Snack stall", gear: "Gear shop", jobs: "Pull-request desk" };
+const KIND_LABEL: Record<StallKind, string> = { chai: "Chai stall", snacks: "Snack stall", gear: "Gear shop", jobs: "Pull-request desk", boutique: "Boutique" };
 const KIND_LINE: Record<StallKind, string> = {
   chai: "Hot cups for tired engineers. Food works the moment you buy it.",
   snacks: "Fried, filling and fast. Food works the moment you buy it.",
   gear: "Upgrades you keep for good, on every run.",
   jobs: "Somebody has to carry the pull requests.",
+  boutique: "Shirts, shoes and whole outfits. Try anything on before you pay.",
 };
 
 function effectLabel(item: Item): string {

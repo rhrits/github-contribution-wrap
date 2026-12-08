@@ -119,13 +119,16 @@ export function createGround(shared: Shared, year: YearStats, world: WorldMap, m
   // Phong keeps a grazing-angle sheen even with black specular, so the highlight is scaled by a uniform:
   // dry streets shade exactly like Lambert, and rain turns the gloss up.
   const gloss = { value: 0 };
-  const streetMaterial = new MeshPhongMaterial({ map: texture, specular: 0x10131a, shininess: 70 });
-  streetMaterial.onBeforeCompile = (shader) => {
-    shader.uniforms.wetGloss = gloss;
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "uniform float wetGloss;\n#include <common>")
-      .replace("reflectedLight.directSpecular +", "reflectedLight.directSpecular * wetGloss +");
-  };
+  // The low tier skips the highlight altogether: the streets fill half the screen, and wet ones just darken.
+  const streetMaterial = tier === "low" ? new MeshLambertMaterial({ map: texture }) : new MeshPhongMaterial({ map: texture, specular: 0x10131a, shininess: 70 });
+  if (streetMaterial instanceof MeshPhongMaterial) {
+    streetMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.wetGloss = gloss;
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "uniform float wetGloss;\n#include <common>")
+        .replace("reflectedLight.directSpecular +", "reflectedLight.directSpecular * wetGloss +");
+    };
+  }
   const streetMesh = new Mesh(streets.build(false), streetMaterial);
   const decorMesh = new Mesh(decor.build(true), new MeshLambertMaterial({ vertexColors: true }));
   streetMesh.frustumCulled = false;

@@ -836,3 +836,9 @@
   color: var(--ink-soft);
   line-height: 1.55;
 }
+
+/* ---- Optional GitHub sign-in ---- */
+
+.account {
+  margin: 0 6px;
+}

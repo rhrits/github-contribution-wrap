@@ -1,6 +1,7 @@
 import type { CanvasFonts } from "@/lib/fonts";
 import type { Palette } from "@/engine/palettes";
 import type { YearStats } from "@/lib/wrap/types";
+import type { BoxMove, BoxPhase, BoxResult } from "./boxing";
 import type { BuffId, LevelInfo, SaveStore } from "./economy";
 import type { Loadout } from "./loadout";
 import type { WorldData } from "./world-data";
@@ -102,7 +103,14 @@ export type GameEvent =
   | { type: "coin" }
   | { type: "levelup" }
   | { type: "job"; done: boolean }
-  | { type: "thunder" };
+  | { type: "thunder" }
+  | { type: "prop" }
+  | { type: "jump" }
+  | { type: "chute" }
+  | { type: "landing"; bullseye: boolean }
+  | { type: "punch"; heavy: boolean }
+  | { type: "bell" }
+  | { type: "splash" };
 
 /** 0 not played yet, 1 current, 2 finished, 3 finished with every cube, 4 not part of this run. */
 export type MonthState = 0 | 1 | 2 | 3 | 4;
@@ -136,8 +144,8 @@ export const DAY_TIMES: { id: DayTime; label: string }[] = [
   { id: "night", label: "Night" },
 ];
 
-/** chai and snacks sell food, gear sells upgrades, jobs is the pull-request desk. */
-export type StallKind = "chai" | "snacks" | "gear" | "jobs";
+/** chai and snacks sell food, gear sells upgrades, jobs is the pull-request desk, boutique opens the wardrobe. */
+export type StallKind = "chai" | "snacks" | "gear" | "jobs" | "boutique";
 
 export type StallInfo = { id: string; kind: StallKind; name: string };
 
@@ -159,6 +167,38 @@ export type Talk = {
   /** A dataset login when this passer-by stands in for a real account. */
   login: string | null;
 };
+
+/** The boxing ring, from stepping in to stepping out. "lobby" is before the first bell: pick a rank. */
+export type BoxingHud = {
+  phase: "lobby" | BoxPhase;
+  /** Rank being fought, or the highest one open while in the lobby. */
+  tier: number;
+  /** Ranks beaten so far: ranks 0..rank can be fought. */
+  rank: number;
+  round: number;
+  /** Seconds left in the round, the rest or the intro. */
+  clock: number;
+  /** 0..1 */
+  health: number;
+  stamina: number;
+  rivalHealth: number;
+  rivalStamina: number;
+  /** The punch the rival is winding up, while there is still time to answer it. */
+  tell: BoxMove | null;
+  /** The rival just missed: punches land harder for a moment. */
+  open: boolean;
+  /** A short call-out ("Counter!"); `id` changes with every new one. */
+  note: { id: number; text: string } | null;
+  result: BoxResult | null;
+  knockout: boolean;
+  /** Coins the finished bout paid (0 for a loss). */
+  prize: number;
+  bouts: number;
+  wins: number;
+};
+
+/** "none" in the car or on foot, "taxi" in the plane on its wheels, then the three airborne states. */
+export type AirState = "none" | "taxi" | "plane" | "fall" | "chute";
 
 export type HudState = {
   phase: GamePhase;
@@ -217,6 +257,28 @@ export type HudState = {
   /** A stall within reach (on foot or parked beside it). */
   stall: StallInfo | null;
   job: JobHud | null;
+  air: AirState;
+  /** Metres above the ground, rounded. */
+  altitude: number;
+  /** km/h through the air, rounded. */
+  airspeed: number;
+  /** A parked plane is close enough to climb into. */
+  nearPlane: boolean;
+  /** The plane is flying itself over a drop zone, waiting for the jump. */
+  dropping: boolean;
+  /** Metres to the landing ring while there is one to aim for. */
+  landingDistance: number | null;
+  /**
+   * Name of the building E would walk into while no card is open. Buildings only show their card when
+   * clicked (or when the "auto-show building cards" setting is on).
+   */
+  door: string | null;
+  /** On foot beside a boxing ring. */
+  ring: boolean;
+  /** On foot beside a wishing fountain: what a coin costs and seconds until the next toss is allowed. */
+  fountain: { cost: number; wait: number } | null;
+  /** Non-null while the player is in a boxing ring; the boxing HUD replaces the street HUD. */
+  boxing: BoxingHud | null;
 };
 
 export type EngineOptions = {
